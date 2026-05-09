@@ -1,0 +1,44 @@
+package subscription
+
+import "sync"
+
+type Plan struct {
+	Slug       string
+	Duration   string
+	Months     int
+	AmountUSDC string
+}
+
+type Catalog struct {
+	mu    sync.RWMutex
+	plans map[string]Plan
+}
+
+func NewCatalog(oneMonth, threeMonths, sixMonths string) *Catalog {
+	return &Catalog{
+		plans: map[string]Plan{
+			"1m": {Slug: "1m", Duration: "1_month", Months: 1, AmountUSDC: oneMonth},
+			"3m": {Slug: "3m", Duration: "3_months", Months: 3, AmountUSDC: threeMonths},
+			"6m": {Slug: "6m", Duration: "6_months", Months: 6, AmountUSDC: sixMonths},
+		},
+	}
+}
+
+func (c *Catalog) Get(slug string) (Plan, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	plan, ok := c.plans[slug]
+	return plan, ok
+}
+
+func (c *Catalog) SetAmount(slug, amountUSDC string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	plan, ok := c.plans[slug]
+	if !ok {
+		return false
+	}
+	plan.AmountUSDC = amountUSDC
+	c.plans[slug] = plan
+	return true
+}

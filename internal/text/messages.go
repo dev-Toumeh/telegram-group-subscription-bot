@@ -1,0 +1,307 @@
+package text
+
+const (
+	MessageWelcome                 Key = "message_welcome"
+	MessagePromoDescription        Key = "message_promo_description"
+	MessagePurchaseInfo            Key = "message_purchase_info"
+	MessageLinkFallback            Key = "message_link_fallback"
+	MessageAdminOnly               Key = "message_admin_only"
+	MessageAdminMenu               Key = "message_admin_menu"
+	MessageOverviewPlaceholder     Key = "message_overview_placeholder"
+	MessageRevenuePlaceholder      Key = "message_revenue_placeholder"
+	MessagePurchasesPlaceholder    Key = "message_purchases_placeholder"
+	MessageVideosPlaceholder       Key = "message_videos_placeholder"
+	MessageSubscriptionOptions     Key = "message_subscription_options"
+	MessagePlanSubscriptionOptions Key = "message_plan_subscription_options"
+	MessageLanguagesTitle          Key = "message_languages_title"
+	MessageSettingsTitle           Key = "message_settings_title"
+	MessageGuidedImagesTitle       Key = "message_guided_images_title"
+	MessageLanguageUpdatedAR       Key = "message_language_updated_ar"
+	MessageLanguageUpdatedEN       Key = "message_language_updated_en"
+	MessageVisitsTitle             Key = "message_visits_title"
+	MessagePromoVideoMissing       Key = "message_promo_video_missing"
+	MessagePurchaseVideoMissing    Key = "message_purchase_video_missing"
+	MessageSendPromoVideo          Key = "message_send_promo_video"
+	MessageSendPurchaseVideo       Key = "message_send_purchase_video"
+	MessageSendVerificationImage   Key = "message_send_verification_image"
+	MessageSendGiftCodeImage       Key = "message_send_gift_code_image"
+	MessageSendPlanPrice           Key = "message_send_plan_price"
+	MessageSendGiftStoreLink       Key = "message_send_gift_store_link"
+	MessageSubscriptionOptionSaved Key = "message_subscription_option_saved"
+	MessageVideoSavedPromo         Key = "message_video_saved_promo"
+	MessageVideoSavedPurchase      Key = "message_video_saved_purchase"
+	MessageImageSavedVerification  Key = "message_image_saved_verification"
+	MessageImageSavedGiftCode      Key = "message_image_saved_gift_code"
+	MessageExpectedVideo           Key = "message_expected_video"
+	MessageExpectedImage           Key = "message_expected_image"
+	MessageFlowCancelled           Key = "message_flow_cancelled"
+	MessagePlanAmountMissing       Key = "message_plan_amount_missing"
+	MessageSendReference           Key = "message_send_reference"
+	MessageReferenceVerified       Key = "message_reference_verified"
+	MessageReferenceInvalid        Key = "message_reference_invalid"
+	MessageCodeInvalid             Key = "message_code_invalid"
+	MessageVerificationCodeInvalid Key = "message_verification_code_invalid"
+	MessageGiftCodeInvalid         Key = "message_gift_code_invalid"
+	MessageInvalidLimitHit         Key = "message_invalid_limit_hit"
+	MessageVerifyLimitHit          Key = "message_verify_limit_hit"
+	MessageAmountMismatch          Key = "message_amount_mismatch"
+	MessageUnsupportedToken        Key = "message_unsupported_token"
+	MessageAmountTooLow            Key = "message_amount_too_low"
+	MessageSendRedeemCode          Key = "message_send_redeem_code"
+	MessageRedeemSuccess           Key = "message_redeem_success"
+	MessageRedeemFailed            Key = "message_redeem_failed"
+	MessageRedeemLimitHit          Key = "message_redeem_limit_hit"
+	MessageInviteLinkFailed        Key = "message_invite_link_failed"
+	MessagePaymentTryLater         Key = "message_payment_try_later"
+	MessageStatusOverview          Key = "message_status_overview"
+	MessageRevenueOverview         Key = "message_revenue_overview"
+	MessagePurchasesOverview       Key = "message_purchases_overview"
+	MessagePromptSendCode          Key = "message_prompt_send_code"
+	MessageSendVerificationCode    Key = "message_send_verification_code"
+	MessageSendReferenceFirst      Key = "message_send_reference_first"
+	MessageSendGiftCodeDirect      Key = "message_send_gift_code_direct"
+	MessageGiftCodeBeforeVerify    Key = "message_gift_code_before_verify"
+)
+
+var messages = map[Key]map[Lang]string{
+	MessageWelcome: {
+		AR: "أهلاً بك. اختر الخطة المناسبة لك.",
+		EN: "Welcome. Choose the subscription plan that fits you.",
+	},
+	MessagePromoDescription: {
+		AR: "احصل على وصول كامل إلى أرشيف ضخم يضم مئات الصور والفيديوهات الحصرية والنادرة لأقدام مشاهير العرب، بحر من المحتوى المميز والحصري، لقطات وصور يصعب العثور عليها في أي مكان آخر.",
+		EN: "This promotional video gives a quick overview of the service.",
+	},
+	MessagePurchaseInfo: {
+		AR: "الدفع ببطاقة الهدية\n\nنقبل فقط بطاقات هدايا Binance USDC.\n\nشاهد الفيديو لتفهم كيف تتم العملية. الأمر سهل جدًا.",
+		EN: "Watch this video to understand the purchase flow. For now, clicking any plan will send you the link directly.",
+	},
+	MessageLinkFallback: {
+		AR: "هذا هو الرابط الحالي:\n%s",
+		EN: "Here is the current link:\n%s",
+	},
+	MessageAdminOnly: {
+		AR: "هذا القسم خاص بالإدارة فقط.",
+		EN: "This section is for admins only.",
+	},
+	MessageAdminMenu: {
+		AR: "لوحة الإدارة",
+		EN: "Admin panel",
+	},
+	MessageOverviewPlaceholder: {
+		AR: "سيتم ربط نظرة الاشتراكات هنا بعد إضافة نظام الاشتراكات.",
+		EN: "Subscription overview will be connected here after the subscription system is added.",
+	},
+	MessageRevenuePlaceholder: {
+		AR: "سيتم ربط الإيرادات هنا بعد إضافة الدفع.",
+		EN: "Revenue will be connected here after payment is added.",
+	},
+	MessagePurchasesPlaceholder: {
+		AR: "سيتم ربط المشتريات هنا بعد إضافة الدفع.",
+		EN: "Purchases will be connected here after payment is added.",
+	},
+	MessageVideosPlaceholder: {
+		AR: "إدارة الفيديوهات ستكون هنا. حالياً يتم استخدام القيم من ملف البيئة.",
+		EN: "Video management will live here. For now, values are read from the environment file.",
+	},
+	MessageSubscriptionOptions: {
+		AR: "اختر الخطة التي تريد تعديل خياراتها.",
+		EN: "Choose the plan you want to update.",
+	},
+	MessagePlanSubscriptionOptions: {
+		AR: "خيارات %s\n\nالسعر: %s USDC\nفيديو الشراء: %s\nرابط متجر الهدية:\n%s",
+		EN: "%s options\n\nPrice: %s USDC\nPurchase video: %s\nGift store link:\n%s",
+	},
+	MessageLanguagesTitle: {
+		AR: "اختر اللغة الافتراضية.",
+		EN: "Choose the default language.",
+	},
+	MessageSettingsTitle: {
+		AR: "الإعدادات",
+		EN: "Settings",
+	},
+	MessageGuidedImagesTitle: {
+		AR: "اختر الصورة الإرشادية التي تريد تحديثها.",
+		EN: "Choose the guided image you want to update.",
+	},
+	MessageLanguageUpdatedAR: {
+		AR: "تم ضبط اللغة الافتراضية على العربية.",
+		EN: "Default language was set to Arabic.",
+	},
+	MessageLanguageUpdatedEN: {
+		AR: "تم ضبط اللغة الافتراضية على الإنجليزية.",
+		EN: "Default language was set to English.",
+	},
+	MessageVisitsTitle: {
+		AR: "إحصائيات الزيارات\nإجمالي /start: %d\nعدد المستخدمين الفريدين: %d",
+		EN: "Visits analytics\nTotal /start: %d\nUnique users: %d",
+	},
+	MessagePromoVideoMissing: {
+		AR: "لم يتم ضبط الفيديو الترويجي بعد. هذه رسالة تجريبية مكانه.",
+		EN: "The promotional video is not configured yet. This is a temporary fallback message.",
+	},
+	MessagePurchaseVideoMissing: {
+		AR: "لم يتم ضبط فيديو الشراء بعد. هذه رسالة تجريبية مكانه.",
+		EN: "The purchase video is not configured yet. This is a temporary fallback message.",
+	},
+	MessageSendPromoVideo: {
+		AR: "أرسل الآن الفيديو الترويجي في هذه المحادثة.",
+		EN: "Send the promotional video in this chat now.",
+	},
+	MessageSendPurchaseVideo: {
+		AR: "أرسل الآن فيديو الشراء في هذه المحادثة.",
+		EN: "Send the purchase video in this chat now.",
+	},
+	MessageSendVerificationImage: {
+		AR: "أرسل الآن صورة توضح كود التحقق في هذه المحادثة.",
+		EN: "Send the image that explains the verification code in this chat now.",
+	},
+	MessageSendGiftCodeImage: {
+		AR: "أرسل الآن صورة توضح كود الهدية في هذه المحادثة.",
+		EN: "Send the image that explains the gift/redeem code in this chat now.",
+	},
+	MessageSendPlanPrice: {
+		AR: "أرسل السعر الجديد بالدولار USDC لهذه الخطة. مثال: 25",
+		EN: "Send the new USDC price for this plan. Example: 25",
+	},
+	MessageSendGiftStoreLink: {
+		AR: "أرسل رابط المتجر الذي يمكن للمستخدم شراء بطاقة الهدية منه.",
+		EN: "Send the store link where the user can buy the gift card.",
+	},
+	MessageSubscriptionOptionSaved: {
+		AR: "تم حفظ خيار الاشتراك.",
+		EN: "Subscription option saved.",
+	},
+	MessageVideoSavedPromo: {
+		AR: "تم حفظ الفيديو الترويجي.",
+		EN: "Promotional video saved.",
+	},
+	MessageVideoSavedPurchase: {
+		AR: "تم حفظ فيديو الشراء.",
+		EN: "Purchase video saved.",
+	},
+	MessageImageSavedVerification: {
+		AR: "تم حفظ صورة كود التحقق.",
+		EN: "Verification code image saved.",
+	},
+	MessageImageSavedGiftCode: {
+		AR: "تم حفظ صورة كود الهدية.",
+		EN: "Gift/redeem code image saved.",
+	},
+	MessageExpectedVideo: {
+		AR: "المطلوب الآن إرسال فيديو فقط.",
+		EN: "A video is expected now.",
+	},
+	MessageExpectedImage: {
+		AR: "المطلوب الآن إرسال صورة فقط. يمكنك الإلغاء أو الرجوع من الأزرار بالأسفل.",
+		EN: "An image is expected now. You can cancel or go back using the buttons below.",
+	},
+	MessageFlowCancelled: {
+		AR: "تم إلغاء العملية.",
+		EN: "Flow cancelled.",
+	},
+	MessagePlanAmountMissing: {
+		AR: "لم يتم ضبط سعر هذه الخطة بعد.",
+		EN: "This plan price is not configured yet.",
+	},
+	MessageSendReference: {
+		AR: "الدفع ببطاقة الهدية\n\nالمبلغ المطلوب: %s دولار\n\nنقبل فقط بطاقات هدايا Binance USDC.\n\nيمكنك شراء بطاقة الهدية من هنا:\n%s\n\nشاهد الفيديو لتفهم كيف تتم العملية. الأمر سهل جدًا.\n\nبمجرد إرسال كود الهدية بنجاح ستحصل على رابط الانضمام إلى القناة الخاصة.",
+		EN: "Gift card payment\n\nRequired amount: %s USDC\n\nWe only accept Binance USDC gift cards.\n\nYou can buy the gift card here:\n%s\n\nWatch the video to understand how the process works. It is simple.\n\nOnce the gift code is submitted successfully, you will receive the private channel invite link.",
+	},
+	MessageReferenceVerified: {
+		AR: "✅ تم التحقق من كود التحقق بنجاح.\n\nالعملة: %s\nالمبلغ: %s دولار\n\nيرجى إرسال كود الهدية المرتبط بهذه البطاقة الآن.\n\nكود الهدية يتكوّن من 16 خانة من الأحرف والأرقام.\nمثال:\nA1B2C3D4E5F6G7H8",
+		EN: "✅ Verification code confirmed.\n\nCurrency: %s\nAmount: %s USDC\n\nPlease send the related gift code now.\n\nThe gift code is 16 letters and numbers.\nExample:\nA1B2C3D4E5F6G7H8",
+	},
+	MessageReferenceInvalid: {
+		AR: "⚠️ تعذر التحقق من كود التحقق.\n\n🔢 تأكد من إرسال كود التحقق المكوّن من 16 رقمًا، ثم أرسله هنا مرة أخرى.\n\nمثال:\n1234567890123456\n\n🎁 إذا لم يكن كود التحقق متاحًا لديك، يمكنك الانتقال لإرسال كود الهدية من الزر بالأسفل.",
+		EN: "⚠️ Could not verify the verification code.\n\n🔢 Make sure you sent the 16-digit verification code, then send it here again.\n\nExample:\n1234567890123456\n\n🎁 If you do not have the verification code, you can move to sending the gift code using the button below.",
+	},
+	MessageCodeInvalid: {
+		AR: "الكود الذي أرسلته غير صالح.\n\nكود التحقق يجب أن يتكوّن من 16 رقمًا.\nمثال:\n1234567890123456\n\nكود الهدية يجب أن يتكوّن من 16 خانة من الأحرف والأرقام.\nمثال:\nA1B2C3D4E5F6G7H8",
+		EN: "The code you sent is not valid.\n\nThe verification code must be 16 digits.\nExample:\n1234567890123456\n\nThe gift code must be 16 letters and numbers.\nExample:\nA1B2C3D4E5F6G7H8",
+	},
+	MessageVerificationCodeInvalid: {
+		AR: "⚠️ الكود الذي أرسلته غير صالح.\n\n🔢 يرجى إرسال كود التحقق الصحيح المكوّن من 16 رقمًا هنا مباشرة.\nمثال:\n1234567890123456\n\n🎁 إذا لم يكن كود التحقق متاحًا لديك، يمكنك الانتقال لإرسال كود الهدية من الزر بالأسفل.",
+		EN: "⚠️ The code you sent is not valid.\n\n🔢 Please send the correct 16-digit verification code here directly.\nExample:\n1234567890123456\n\n🎁 If you do not have the verification code, you can move to sending the gift code using the button below.",
+	},
+	MessageGiftCodeInvalid: {
+		AR: "⚠️ الكود الذي أرسلته غير صالح.\n\n🎁 يرجى إرسال كود الهدية المكوّن من 16 خانة من الأحرف والأرقام هنا مباشرة.\nمثال:\nA1B2C3D4E5F6G7H8",
+		EN: "⚠️ The code you sent is not valid.\n\n🎁 Please send the 16-character gift code here directly.\nExample:\nA1B2C3D4E5F6G7H8",
+	},
+	MessageInvalidLimitHit: {
+		AR: "تم تجاوز عدد المحاولات غير الصحيحة. يرجى المحاولة مرة أخرى غدًا أو التواصل معنا برسالة مباشرة.",
+		EN: "Too many incorrect attempts. Please try again tomorrow or contact us directly.",
+	},
+	MessageVerifyLimitHit: {
+		AR: "تم إيقاف التحقق مؤقتًا بعد محاولتين غير صحيحتين. يمكنك المحاولة مرة أخرى بعد ساعة، أو التواصل معنا برسالة مباشرة.",
+		EN: "Verification is temporarily paused after two incorrect attempts. You can try again after 1 hour, or contact us directly.",
+	},
+	MessageAmountMismatch: {
+		AR: "هذه البطاقة لا تطابق المبلغ المطلوب. نقبل فقط بطاقات USDC بمبلغ لا يقل عن %s USDC.",
+		EN: "The gift card does not match the selected plan.\nRequired: %s USDC\nFound: %s %s",
+	},
+	MessageUnsupportedToken: {
+		AR: "الكود صالح لكن نوع العملة هو %s. نحن نقبل USDC فقط هنا. تواصل معنا برسالة مباشرة لحل المشكلة.",
+		EN: "The code is valid, but the currency is %s. We only accept USDC here. Contact us directly to solve it.",
+	},
+	MessageAmountTooLow: {
+		AR: "المبلغ الموجود هو %s USDC، وهو أقل من المبلغ المطلوب %s USDC. تواصل معنا برسالة مباشرة لحل المشكلة.",
+		EN: "The amount is %s USDC, which is lower than the required %s USDC. Contact us directly to solve it.",
+	},
+	MessageSendRedeemCode: {
+		AR: "✅ تم التحقق من كود التحقق بنجاح.\n\nالعملة: %s\nالمبلغ: %s دولار\n\nيرجى إرسال كود الهدية المرتبط بهذه البطاقة الآن.\n\nكود الهدية يتكوّن من 16 خانة من الأحرف والأرقام.\nمثال:\nA1B2C3D4E5F6G7H8",
+		EN: "✅ Verification code confirmed.\n\nCurrency: %s\nAmount: %s USDC\n\nPlease send the related gift code now.\n\nThe gift code is 16 letters and numbers.\nExample:\nA1B2C3D4E5F6G7H8",
+	},
+	MessageRedeemSuccess: {
+		AR: "✅ تم تأكيد الدفع بنجاح.\n\n🔗 رابط الانضمام إلى القناة الخاصة:\n%s\n\n📅 الاشتراك صالح حتى:\n%s\n\nشكرًا لدعمك.",
+		EN: "✅ Payment confirmed successfully.\n\n🔗 Private channel invite link:\n%s\n\n📅 Subscription valid until:\n%s\n\nThank you for your support.",
+	},
+	MessageRedeemFailed: {
+		AR: "تعذر التحقق من كود الهدية. تأكد من صحة الكود وأنه لم يتم استخدامه من قبل، ثم أرسل الكود الصحيح مرة أخرى.",
+		EN: "Could not redeem the gift code. Make sure the code is correct and has not been used before, then send it again.",
+	},
+	MessageRedeemLimitHit: {
+		AR: "تم إيقاف محاولات التحقق من كود الهدية مؤقتًا. يرجى المحاولة مرة أخرى غدًا أو التواصل معنا برسالة مباشرة.",
+		EN: "Gift code redeem attempts are temporarily paused. Please try again tomorrow or contact us directly.",
+	},
+	MessageInviteLinkFailed: {
+		AR: "✅ تم تأكيد الدفع بنجاح.\n\nتعذر إنشاء رابط الانضمام تلقائيًا الآن. يرجى التواصل معنا برسالة مباشرة وسنرسل لك رابط القناة الخاصة.\n\n📅 الاشتراك صالح حتى:\n%s",
+		EN: "✅ Payment confirmed successfully.\n\nCould not create the invite link automatically right now. Please contact us directly and we will send you the private channel link.\n\n📅 Subscription valid until:\n%s",
+	},
+	MessagePaymentTryLater: {
+		AR: "حدث خطأ في الدفع. حاول لاحقاً.",
+		EN: "A payment error occurred. Please try again later.",
+	},
+	MessageStatusOverview: {
+		AR: "الاشتراكات النشطة: %d\nالاشتراكات المنتهية: %d",
+		EN: "Active subscriptions: %d\nExpired subscriptions: %d",
+	},
+	MessageRevenueOverview: {
+		AR: "إجمالي الإيرادات: %s USDC\nعدد المدفوعات الناجحة: %d",
+		EN: "Total revenue: %s USDC\nSuccessful payments: %d",
+	},
+	MessagePurchasesOverview: {
+		AR: "آخر عمليات الشراء:\n%s",
+		EN: "Recent purchases:\n%s",
+	},
+	MessagePromptSendCode: {
+		AR: "✅ تم التحقق من كود التحقق بنجاح.\n\nالعملة: %s\nالمبلغ: %s دولار\n\nيرجى إرسال كود الهدية المرتبط بهذه البطاقة الآن.\n\nكود الهدية يتكوّن من 16 خانة من الأحرف والأرقام.\nمثال:\nA1B2C3D4E5F6G7H8",
+		EN: "✅ Verification code confirmed.\n\nCurrency: %s\nAmount: %s USDC\n\nPlease send the related gift code now.\n\nThe gift code is 16 letters and numbers.\nExample:\nA1B2C3D4E5F6G7H8",
+	},
+	MessageSendVerificationCode: {
+		AR: "يرجى إرسال كود التحقق الخاص بالبطاقة إن كان متاحًا.\n\nنطلب كود التحقق لأنه يساعدنا على التأكد من أن البطاقة صالحة، وأن العملة USDC، وأن المبلغ مطابق للخطة قبل أن ترسل كود الهدية الحقيقي.\n\nكود التحقق اختياري، وبعض البائعين لا يرسلونه مع كود الهدية. إذا لم يكن متاحًا لديك، اضغط على زر الانتقال لإرسال كود الهدية.\n\nكود التحقق يتكوّن من 16 رقمًا.\nمثال:\n1234567890123456",
+		EN: "Please send the card verification code if it is available.\n\nWe ask for the verification code because it lets us confirm that the card is valid, the currency is USDC, and the amount matches your plan before you send the real gift code.\n\nThe verification code is optional. Some vendors do not provide it with the gift code. If you do not have it, press the button to move to sending the gift code.\n\nThe verification code is 16 digits.\nExample:\n1234567890123456",
+	},
+	MessageSendReferenceFirst: {
+		AR: "يرجى إرسال كود التحقق الخاص بالبطاقة أولًا إن كان متاحًا.\n\nنطلب كود التحقق لأنه يساعدنا على التأكد من أن البطاقة صالحة، وأن العملة USDC، وأن المبلغ مطابق للخطة قبل أن ترسل كود الهدية الحقيقي.\n\nكود التحقق اختياري، وبعض البائعين لا يرسلونه مع كود الهدية. إذا لم يكن متاحًا لديك، اضغط على زر الانتقال لإرسال كود الهدية.\n\nكود التحقق يتكوّن من 16 رقمًا.\nمثال:\n1234567890123456",
+		EN: "Please send the card verification code first if it is available.\n\nWe ask for the verification code because it lets us confirm that the card is valid, the currency is USDC, and the amount matches your plan before you send the real gift code.\n\nThe verification code is optional. Some vendors do not provide it with the gift code. If you do not have it, press the button to move to sending the gift code.\n\nThe verification code is 16 digits.\nExample:\n1234567890123456",
+	},
+	MessageSendGiftCodeDirect: {
+		AR: "يرجى إرسال كود الهدية الآن.\n\nكود الهدية يتكوّن من 16 خانة من الأحرف والأرقام.\nمثال:\nA1B2C3D4E5F6G7H8",
+		EN: "Please send the gift code now.\n\nThe gift code is 16 letters and numbers.\nExample:\nA1B2C3D4E5F6G7H8",
+	},
+	MessageGiftCodeBeforeVerify: {
+		AR: "يبدو أنك أرسلت كود الهدية، وليس كود التحقق.\n\nنطلب كود التحقق أولًا لأنه يساعدنا على التأكد من صلاحية البطاقة، ونوع العملة، والمبلغ قبل إرسال كود الهدية الحقيقي.\n\nيرجى إرسال كود التحقق المكوّن من 16 رقمًا إن كان متاحًا.\nمثال:\n1234567890123456\n\nكود التحقق اختياري. إذا لم يكن متاحًا لديك، اضغط على زر الانتقال لإرسال كود الهدية.",
+		EN: "It looks like you sent the gift code, not the verification code.\n\nWe ask for the verification code first because it helps us confirm the card validity, currency, and amount before you send the real gift code.\n\nPlease send the 16-digit verification code if it is available.\nExample:\n1234567890123456\n\nThe verification code is optional. If you do not have it, press the button to move to sending the gift code.",
+	},
+}

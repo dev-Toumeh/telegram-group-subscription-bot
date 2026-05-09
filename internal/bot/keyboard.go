@@ -1,0 +1,150 @@
+package bot
+
+import (
+	"github.com/go-telegram/bot/models"
+
+	"wiki-subscription/internal/text"
+)
+
+func planKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonSubscribeOneMonth), CallbackData: "plan:1m"}},
+			{{Text: text.Button(lang, text.ButtonSubscribeThreeMonths), CallbackData: "plan:3m"}},
+			{{Text: text.Button(lang, text.ButtonSubscribeSixMonths), CallbackData: "plan:6m"}},
+		},
+	}
+}
+
+func adminKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{
+				{Text: text.Button(lang, text.ButtonSubscriptionOverview), CallbackData: "admin:overview"},
+				{Text: text.Button(lang, text.ButtonRevenue), CallbackData: "admin:revenue"},
+			},
+			{
+				{Text: text.Button(lang, text.ButtonPurchases), CallbackData: "admin:purchases"},
+				{Text: text.Button(lang, text.ButtonVisitsAnalytics), CallbackData: "admin:visits"},
+			},
+			{
+				{Text: text.Button(lang, text.ButtonSettings), CallbackData: "admin:settings"},
+				{Text: text.Button(lang, text.ButtonVideos), CallbackData: "admin:videos"},
+			},
+			{
+				{Text: text.Button(lang, text.ButtonSubscriptionOptions), CallbackData: "admin:subscription_options"},
+			},
+		},
+	}
+}
+
+func subscriptionOptionsKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonSubscribeOneMonth), CallbackData: "admin:subscription:plan:1m"}},
+			{{Text: text.Button(lang, text.ButtonSubscribeThreeMonths), CallbackData: "admin:subscription:plan:3m"}},
+			{{Text: text.Button(lang, text.ButtonSubscribeSixMonths), CallbackData: "admin:subscription:plan:6m"}},
+			{{Text: text.Button(lang, text.ButtonAdminMenu), CallbackData: "admin:menu"}},
+		},
+	}
+}
+
+func planSubscriptionOptionsKeyboard(lang, slug string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonPriceOneMonth), CallbackData: "admin:subscription:price:" + slug}},
+			{{Text: text.Button(lang, text.ButtonPurchaseVideo), CallbackData: "admin:subscription:video:" + slug}},
+			{{Text: text.Button(lang, text.ButtonGiftStoreLink), CallbackData: "admin:subscription:gift_store_link:" + slug}},
+			{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:subscription_options"}},
+			{{Text: text.Button(lang, text.ButtonAdminMenu), CallbackData: "admin:menu"}},
+		},
+	}
+}
+
+func languageKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{
+				{Text: text.Button(lang, text.ButtonArabic), CallbackData: "admin:language:ar"},
+				{Text: text.Button(lang, text.ButtonEnglish), CallbackData: "admin:language:en"},
+			},
+			{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:settings"}},
+			{{Text: text.Button(lang, text.ButtonAdminMenu), CallbackData: "admin:menu"}},
+		},
+	}
+}
+
+func settingsKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonLanguages), CallbackData: "admin:settings:languages"}},
+			{{Text: text.Button(lang, text.ButtonGuidedImages), CallbackData: "admin:settings:guided_images"}},
+			{{Text: text.Button(lang, text.ButtonAdminMenu), CallbackData: "admin:menu"}},
+		},
+	}
+}
+
+func guidedImagesKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonVerificationImage), CallbackData: "admin:image:verification"}},
+			{{Text: text.Button(lang, text.ButtonGiftCodeImage), CallbackData: "admin:image:gift_code"}},
+			{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:settings"}},
+		},
+	}
+}
+
+func cancelAdminFlowKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonCancel), CallbackData: "admin:cancel"}},
+		},
+	}
+}
+
+func videoKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{
+				{Text: text.Button(lang, text.ButtonPromotionalVideo), CallbackData: "admin:video:promo"},
+				{Text: text.Button(lang, text.ButtonPurchaseVideo), CallbackData: "admin:video:purchase"},
+			},
+		},
+	}
+}
+
+func backToMainMenuKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{
+				{Text: text.Button(lang, text.ButtonMainMenu), CallbackData: "menu:main"},
+			},
+		},
+	}
+}
+
+func paymentKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{
+				{Text: text.Button(lang, text.ButtonSendCode), CallbackData: "payment:send_code"},
+			},
+			{
+				{Text: text.Button(lang, text.ButtonMainMenu), CallbackData: "menu:main"},
+			},
+		},
+	}
+}
+
+func codePromptKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{
+				{Text: text.Button(lang, text.ButtonSkipVerification), CallbackData: "payment:skip_verification"},
+			},
+			{
+				{Text: text.Button(lang, text.ButtonMainMenu), CallbackData: "menu:main"},
+			},
+		},
+	}
+}

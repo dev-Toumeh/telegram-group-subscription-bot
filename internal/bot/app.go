@@ -1,0 +1,425 @@
+package bot
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"strconv"
+	"strings"
+
+	tgbot "github.com/go-telegram/bot"
+	"github.com/go-telegram/bot/models"
+	"github.com/joho/godotenv"
+
+	"wiki-subscription/internal/analytics"
+	"wiki-subscription/internal/db"
+	"wiki-subscription/internal/payment"
+	"wiki-subscription/internal/subscription"
+	"wiki-subscription/internal/text"
+)
+
+type Config struct {
+	Token               string
+	PrivateChannelID    string
+	AdminIDs            map[int64]struct{}
+	AdminUsernames      map[string]struct{}
+	DefaultLanguage     string
+	DatabasePath        string
+	BinanceAPIKey       string
+	BinanceAPISecret    string
+	Plan1MUSDC          string
+	Plan3MUSDC          string
+	Plan6MUSDC          string
+	GiftStoreLink       string
+	PlanGiftStoreLinks  map[string]string
+	PlanPurchaseVideos  map[string]string
+	PromoVideoFileID    string
+	PurchaseVideoFileID string
+	VerificationImageID string
+	GiftCodeImageID     string
+	DebugLog            bool
+}
+
+type App struct {
+	cfg       Config
+	db        *db.DB
+	bot       *tgbot.Bot
+	analytics *analytics.Service
+	payment   *payment.LinkService
+	flow      *payment.FlowService
+	plans     *subscription.Catalog
+}
+
+func NewApp(ctx context.Context) (*App, error) {
+	_ = godotenv.Load()
+
+	cfg, err := loadConfig()
+	if err != nil {
+		return nil, err
+	}
+	configureDebugLogging(cfg.DebugLog)
+
+	database, err := db.Open(cfg.DatabasePath)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := database.SetDefaultLanguage(ctx, cfg.DefaultLanguage); err != nil {
+		return nil, err
+	}
+	if err := loadRuntimeSettings(ctx, database, &cfg); err != nil {
+		return nil, err
+	}
+	if err := payment.SeedBlockedCodes(ctx, database); err != nil {
+		return nil, err
+	}
+
+	app := &App{
+		cfg:       cfg,
+		db:        database,
+		analytics: analytics.NewService(database),
+		payment:   payment.NewLinkService(cfg.PrivateChannelID),
+	}
+	plans := subscription.NewCatalog(cfg.Plan1MUSDC, cfg.Plan3MUSDC, cfg.Plan6MUSDC)
+	app.plans = plans
+	binance := payment.NewBinanceClient(cfg.BinanceAPIKey, cfg.BinanceAPISecret, cfg.DebugLog)
+	app.flow = payment.NewFlowService(database, binance, app.payment, plans)
+
+	opts := []tgbot.Option{
+		tgbot.WithDefaultHandler(app.handleMessage),
+		tgbot.WithCallbackQueryDataHandler("plan:", tgbot.MatchTypePrefix, app.handlePlan),
+		tgbot.WithCallbackQueryDataHandler("admin:", tgbot.MatchTypePrefix, app.handleAdminCallback),
+		tgbot.WithCallbackQueryDataHandler("menu:", tgbot.MatchTypePrefix, app.handleMenuCallback),
+		tgbot.WithCallbackQueryDataHandler("payment:", tgbot.MatchTypePrefix, app.handlePaymentCallback),
+	}
+	if cfg.DebugLog {
+		opts = append(opts,
+			tgbot.WithDebug(),
+			tgbot.WithDebugHandler(func(format string, args ...any) {
+				message := fmt.Sprintf(format, args...)
+				message = strings.ReplaceAll(message, cfg.Token, "<BOT_TOKEN>")
+				log.Printf("[TELEGRAM_RAW] %s", message)
+			}),
+			tgbot.WithErrorsHandler(func(err error) {
+				log.Printf("[TELEGRAM_ERROR] %v", err)
+			}),
+		)
+	}
+
+	app.bot, err = tgbot.New(cfg.Token, opts...)
+	if err != nil {
+		return nil, err
+	}
+
+	return app, nil
+}
+
+func (a *App) Run(ctx context.Context) error {
+	defer a.db.Close()
+	log.Printf("[APP] starting bot debug_log=%v database=%s private_channel_configured=%v binance_configured=%v", a.cfg.DebugLog, a.cfg.DatabasePath, strings.TrimSpace(a.cfg.PrivateChannelID) != "", strings.TrimSpace(a.cfg.BinanceAPIKey) != "" && strings.TrimSpace(a.cfg.BinanceAPISecret) != "")
+	a.bot.Start(ctx)
+	return nil
+}
+
+func loadConfig() (Config, error) {
+	cfg := Config{
+		Token:            os.Getenv("BOT_TOKEN"),
+		PrivateChannelID: os.Getenv("PRIVATE_CHANNEL_ID"),
+		DefaultLanguage:  strings.ToLower(defaultString(os.Getenv("DEFAULT_LANGUAGE"), "ar")),
+		DatabasePath:     defaultString(os.Getenv("DATABASE_PATH"), "./data/bot.db"),
+		BinanceAPIKey:    os.Getenv("BINANCE_API_KEY"),
+		BinanceAPISecret: os.Getenv("BINANCE_API_SECRET"),
+		Plan1MUSDC:       os.Getenv("PLAN_1M_USDC"),
+		Plan3MUSDC:       os.Getenv("PLAN_3M_USDC"),
+		Plan6MUSDC:       os.Getenv("PLAN_6M_USDC"),
+		GiftStoreLink:    os.Getenv("GIFT_STORE_LINK"),
+		PlanGiftStoreLinks: map[string]string{
+			"1m": os.Getenv("PLAN_1M_GIFT_STORE_LINK"),
+			"3m": os.Getenv("PLAN_3M_GIFT_STORE_LINK"),
+			"6m": os.Getenv("PLAN_6M_GIFT_STORE_LINK"),
+		},
+		PlanPurchaseVideos: map[string]string{
+			"1m": os.Getenv("PLAN_1M_PURCHASE_VIDEO_FILE_ID"),
+			"3m": os.Getenv("PLAN_3M_PURCHASE_VIDEO_FILE_ID"),
+			"6m": os.Getenv("PLAN_6M_PURCHASE_VIDEO_FILE_ID"),
+		},
+		PromoVideoFileID:    os.Getenv("PROMO_VIDEO_FILE_ID"),
+		PurchaseVideoFileID: os.Getenv("PURCHASE_VIDEO_FILE_ID"),
+		VerificationImageID: os.Getenv("VERIFICATION_CODE_IMAGE_FILE_ID"),
+		GiftCodeImageID:     os.Getenv("GIFT_CODE_IMAGE_FILE_ID"),
+		DebugLog:            parseBool(os.Getenv("DEBUG_LOG")),
+		AdminIDs:            parseAdminIDs(os.Getenv("ADMIN_IDS")),
+		AdminUsernames:      parseAdminUsernames(os.Getenv("ADMIN_USERNAMES")),
+	}
+
+	if cfg.Token == "" {
+		return Config{}, fmt.Errorf("BOT_TOKEN is required")
+	}
+	return cfg, nil
+}
+
+func loadRuntimeSettings(ctx context.Context, database *db.DB, cfg *Config) error {
+	var err error
+	if cfg.Plan1MUSDC, err = database.Setting(ctx, "plan_1m_usdc", cfg.Plan1MUSDC); err != nil {
+		return err
+	}
+	if cfg.Plan3MUSDC, err = database.Setting(ctx, "plan_3m_usdc", cfg.Plan3MUSDC); err != nil {
+		return err
+	}
+	if cfg.Plan6MUSDC, err = database.Setting(ctx, "plan_6m_usdc", cfg.Plan6MUSDC); err != nil {
+		return err
+	}
+	if cfg.GiftStoreLink, err = database.Setting(ctx, "gift_store_link", cfg.GiftStoreLink); err != nil {
+		return err
+	}
+	for _, slug := range []string{"1m", "3m", "6m"} {
+		if cfg.PlanGiftStoreLinks[slug], err = database.Setting(ctx, planSettingKey(slug, "gift_store_link"), cfg.PlanGiftStoreLinks[slug]); err != nil {
+			return err
+		}
+		if cfg.PlanPurchaseVideos[slug], err = database.Setting(ctx, planSettingKey(slug, "purchase_video"), cfg.PlanPurchaseVideos[slug]); err != nil {
+			return err
+		}
+	}
+	if cfg.PromoVideoFileID, err = database.Setting(ctx, "promotional_video", cfg.PromoVideoFileID); err != nil {
+		return err
+	}
+	if cfg.PurchaseVideoFileID, err = database.Setting(ctx, "purchase_video", cfg.PurchaseVideoFileID); err != nil {
+		return err
+	}
+	if cfg.VerificationImageID, err = database.Setting(ctx, "verification_code_image", cfg.VerificationImageID); err != nil {
+		return err
+	}
+	if cfg.GiftCodeImageID, err = database.Setting(ctx, "gift_code_image", cfg.GiftCodeImageID); err != nil {
+		return err
+	}
+	return nil
+}
+
+func parseAdminIDs(raw string) map[int64]struct{} {
+	result := map[int64]struct{}{}
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		id, err := strconv.ParseInt(part, 10, 64)
+		if err == nil {
+			result[id] = struct{}{}
+		}
+	}
+	return result
+}
+
+func parseAdminUsernames(raw string) map[string]struct{} {
+	result := map[string]struct{}{}
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(strings.TrimPrefix(strings.ToLower(part), "@"))
+		if part != "" {
+			result[part] = struct{}{}
+		}
+	}
+	return result
+}
+
+func defaultString(value, fallback string) string {
+	if value == "" {
+		return fallback
+	}
+	return value
+}
+
+func parseBool(raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
+func configureDebugLogging(enabled bool) {
+	if !enabled {
+		return
+	}
+	if err := os.MkdirAll("data", 0755); err != nil {
+		log.Printf("[APP] debug log directory error=%v", err)
+		return
+	}
+	file, err := os.OpenFile("data/debug.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+	if err != nil {
+		log.Printf("[APP] debug log file error=%v", err)
+		return
+	}
+	log.SetOutput(io.MultiWriter(os.Stdout, file))
+	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
+	log.Printf("[APP] debug file logging enabled path=data/debug.log")
+}
+
+func (a *App) langFor(ctx context.Context, user *models.User) string {
+	stored, err := a.db.DefaultLanguage(ctx, a.cfg.DefaultLanguage)
+	if err == nil && stored != "" {
+		return stored
+	}
+	if user != nil && strings.HasPrefix(strings.ToLower(user.LanguageCode), "en") {
+		return string(text.EN)
+	}
+	return a.cfg.DefaultLanguage
+}
+
+func (a *App) isAdmin(user *models.User) bool {
+	if user == nil {
+		return false
+	}
+	if _, ok := a.cfg.AdminIDs[user.ID]; ok {
+		return true
+	}
+	username := strings.ToLower(user.Username)
+	_, ok := a.cfg.AdminUsernames[username]
+	return ok
+}
+
+func (a *App) pendingVideoKey(ctx context.Context, userID int64) (string, error) {
+	return a.db.Setting(ctx, fmt.Sprintf("pending_video:%d", userID), "")
+}
+
+func (a *App) setPendingVideoKey(ctx context.Context, userID int64, key string) error {
+	return a.db.SetSetting(ctx, fmt.Sprintf("pending_video:%d", userID), key)
+}
+
+func (a *App) pendingImageKey(ctx context.Context, userID int64) (string, error) {
+	return a.db.Setting(ctx, fmt.Sprintf("pending_image:%d", userID), "")
+}
+
+func (a *App) setPendingImageKey(ctx context.Context, userID int64, key string) error {
+	return a.db.SetSetting(ctx, fmt.Sprintf("pending_image:%d", userID), key)
+}
+
+func (a *App) pendingTextKey(ctx context.Context, userID int64) (string, error) {
+	return a.db.Setting(ctx, fmt.Sprintf("pending_text:%d", userID), "")
+}
+
+func (a *App) setPendingTextKey(ctx context.Context, userID int64, key string) error {
+	return a.db.SetSetting(ctx, fmt.Sprintf("pending_text:%d", userID), key)
+}
+
+func (a *App) clearAdminPending(ctx context.Context, userID int64) error {
+	if err := a.setPendingTextKey(ctx, userID, ""); err != nil {
+		return err
+	}
+	if err := a.setPendingVideoKey(ctx, userID, ""); err != nil {
+		return err
+	}
+	return a.setPendingImageKey(ctx, userID, "")
+}
+
+func (a *App) setMediaSetting(ctx context.Context, key, fileID string) error {
+	if err := a.db.SetSetting(ctx, key, fileID); err != nil {
+		return err
+	}
+
+	switch key {
+	case "promotional_video":
+		a.cfg.PromoVideoFileID = fileID
+		return updateEnvValue(".env", "PROMO_VIDEO_FILE_ID", fileID)
+	case "purchase_video":
+		a.cfg.PurchaseVideoFileID = fileID
+		return updateEnvValue(".env", "PURCHASE_VIDEO_FILE_ID", fileID)
+	case "plan_1m_purchase_video":
+		a.cfg.PlanPurchaseVideos["1m"] = fileID
+		return updateEnvValue(".env", "PLAN_1M_PURCHASE_VIDEO_FILE_ID", fileID)
+	case "plan_3m_purchase_video":
+		a.cfg.PlanPurchaseVideos["3m"] = fileID
+		return updateEnvValue(".env", "PLAN_3M_PURCHASE_VIDEO_FILE_ID", fileID)
+	case "plan_6m_purchase_video":
+		a.cfg.PlanPurchaseVideos["6m"] = fileID
+		return updateEnvValue(".env", "PLAN_6M_PURCHASE_VIDEO_FILE_ID", fileID)
+	default:
+		return nil
+	}
+}
+
+func (a *App) setImageSetting(ctx context.Context, key, fileID string) error {
+	if err := a.db.SetSetting(ctx, key, fileID); err != nil {
+		return err
+	}
+
+	switch key {
+	case "verification_code_image":
+		a.cfg.VerificationImageID = fileID
+		return updateEnvValue(".env", "VERIFICATION_CODE_IMAGE_FILE_ID", fileID)
+	case "gift_code_image":
+		a.cfg.GiftCodeImageID = fileID
+		return updateEnvValue(".env", "GIFT_CODE_IMAGE_FILE_ID", fileID)
+	default:
+		return nil
+	}
+}
+
+func (a *App) setSubscriptionOption(ctx context.Context, key, value string) error {
+	if err := a.db.SetSetting(ctx, key, value); err != nil {
+		return err
+	}
+
+	switch key {
+	case "plan_1m_usdc":
+		a.cfg.Plan1MUSDC = value
+		a.plans.SetAmount("1m", value)
+		return updateEnvValue(".env", "PLAN_1M_USDC", value)
+	case "plan_3m_usdc":
+		a.cfg.Plan3MUSDC = value
+		a.plans.SetAmount("3m", value)
+		return updateEnvValue(".env", "PLAN_3M_USDC", value)
+	case "plan_6m_usdc":
+		a.cfg.Plan6MUSDC = value
+		a.plans.SetAmount("6m", value)
+		return updateEnvValue(".env", "PLAN_6M_USDC", value)
+	case "gift_store_link":
+		a.cfg.GiftStoreLink = value
+		return updateEnvValue(".env", "GIFT_STORE_LINK", value)
+	case "plan_1m_gift_store_link":
+		a.cfg.PlanGiftStoreLinks["1m"] = value
+		return updateEnvValue(".env", "PLAN_1M_GIFT_STORE_LINK", value)
+	case "plan_3m_gift_store_link":
+		a.cfg.PlanGiftStoreLinks["3m"] = value
+		return updateEnvValue(".env", "PLAN_3M_GIFT_STORE_LINK", value)
+	case "plan_6m_gift_store_link":
+		a.cfg.PlanGiftStoreLinks["6m"] = value
+		return updateEnvValue(".env", "PLAN_6M_GIFT_STORE_LINK", value)
+	default:
+		return nil
+	}
+}
+
+func planSettingKey(slug, field string) string {
+	return "plan_" + strings.TrimSuffix(slug, "m") + "m_" + field
+}
+
+func updateEnvValue(path, key, value string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+
+	var lines []string
+	found := false
+	scanner := bufio.NewScanner(strings.NewReader(string(data)))
+	for scanner.Scan() {
+		line := scanner.Text()
+		if strings.HasPrefix(line, key+"=") {
+			lines = append(lines, key+"="+value)
+			found = true
+			continue
+		}
+		lines = append(lines, line)
+	}
+	if err := scanner.Err(); err != nil {
+		return err
+	}
+	if !found {
+		lines = append(lines, key+"="+value)
+	}
+	return os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
+}
