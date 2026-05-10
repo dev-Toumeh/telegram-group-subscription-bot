@@ -35,7 +35,9 @@ func (a *App) handleMessage(ctx context.Context, b *tgbot.Bot, update *models.Up
 	switch command {
 	case "/start", "/user":
 		_ = a.db.ClearPaymentAttempt(ctx, user.ID)
-		_ = a.db.RecordStart(ctx, user.ID)
+		if !a.isAdmin(user) {
+			_ = a.db.RecordStart(ctx, user.ID)
+		}
 		a.sendPromo(ctx, update.Message.Chat.ID, lang)
 		return
 	case "/admin":
@@ -137,11 +139,11 @@ func (a *App) handleMessage(ctx context.Context, b *tgbot.Bot, update *models.Up
 		if pending, _ := a.pendingTextKey(ctx, user.ID); pending != "" {
 			value := strings.TrimSpace(update.Message.Text)
 			if err := a.savePendingTextSetting(ctx, pending, value); err != nil {
-				a.sendText(ctx, update.Message.Chat.ID, err.Error(), nil)
+				a.sendText(ctx, update.Message.Chat.ID, err.Error(), adminReturnKeyboard(lang))
 				return
 			}
 			_ = a.setPendingTextKey(ctx, user.ID, "")
-			a.sendText(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageSubscriptionOptionSaved), nil)
+			a.sendText(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageSubscriptionOptionSaved), adminReturnKeyboard(lang))
 			return
 		}
 
@@ -166,18 +168,18 @@ func (a *App) handleMessage(ctx context.Context, b *tgbot.Bot, update *models.Up
 
 		if pending, _ := a.pendingVideoKey(ctx, user.ID); pending != "" {
 			if update.Message.Video == nil {
-				a.sendText(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageExpectedVideo), nil)
+				a.sendText(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageExpectedVideo), cancelAdminFlowKeyboard(lang))
 				return
 			}
 			if err := a.setMediaSetting(ctx, pending, update.Message.Video.FileID); err != nil {
-				a.sendText(ctx, update.Message.Chat.ID, fmt.Sprintf("error: %v", err), nil)
+				a.sendText(ctx, update.Message.Chat.ID, fmt.Sprintf("error: %v", err), cancelAdminFlowKeyboard(lang))
 				return
 			}
 			_ = a.setPendingVideoKey(ctx, user.ID, "")
 			if pending == "promotional_video" {
-				a.sendText(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageVideoSavedPromo), nil)
+				a.sendText(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageVideoSavedPromo), videoKeyboard(lang))
 			} else {
-				a.sendText(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageVideoSavedPurchase), nil)
+				a.sendText(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageVideoSavedPurchase), videoKeyboard(lang))
 			}
 			return
 		}
@@ -507,31 +509,31 @@ func (a *App) handleAdminCallback(ctx context.Context, b *tgbot.Bot, update *mod
 		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageAdminMenu), adminKeyboard(lang))
 	case data == "admin:cancel":
 		_ = a.clearAdminPending(ctx, user.ID)
-		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageGuidedImagesTitle), guidedImagesKeyboard(lang))
+		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageAdminMenu), adminKeyboard(lang))
 	case data == "admin:overview":
 		report, err := a.analytics.SubscriptionOverview(ctx, lang)
 		if err != nil {
 			report = fmt.Sprintf("error: %v", err)
 		}
-		a.sendText(ctx, chatID, report, nil)
+		a.replaceAdminText(ctx, chatID, messageID, report, adminReturnKeyboard(lang))
 	case data == "admin:revenue":
 		report, err := a.analytics.RevenueOverview(ctx, lang)
 		if err != nil {
 			report = fmt.Sprintf("error: %v", err)
 		}
-		a.sendText(ctx, chatID, report, nil)
+		a.replaceAdminText(ctx, chatID, messageID, report, adminReturnKeyboard(lang))
 	case data == "admin:purchases":
 		report, err := a.analytics.PurchasesOverview(ctx, lang)
 		if err != nil {
 			report = fmt.Sprintf("error: %v", err)
 		}
-		a.sendText(ctx, chatID, report, nil)
+		a.replaceAdminText(ctx, chatID, messageID, report, adminReturnKeyboard(lang))
 	case data == "admin:visits":
 		report, err := a.analytics.VisitsReport(ctx, lang)
 		if err != nil {
 			report = fmt.Sprintf("error: %v", err)
 		}
-		a.sendText(ctx, chatID, report, nil)
+		a.replaceAdminText(ctx, chatID, messageID, report, adminReturnKeyboard(lang))
 	case data == "admin:settings":
 		_ = a.clearAdminPending(ctx, user.ID)
 		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSettingsTitle), settingsKeyboard(lang))
@@ -551,15 +553,15 @@ func (a *App) handleAdminCallback(ctx context.Context, b *tgbot.Bot, update *mod
 	case strings.HasPrefix(data, "admin:subscription:price:"):
 		slug := strings.TrimPrefix(data, "admin:subscription:price:")
 		_ = a.setPendingTextKey(ctx, user.ID, planPriceSettingKey(slug))
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageSendPlanPrice), nil)
+		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPlanPrice), cancelAdminFlowKeyboard(lang))
 	case strings.HasPrefix(data, "admin:subscription:video:"):
 		slug := strings.TrimPrefix(data, "admin:subscription:video:")
 		_ = a.setPendingVideoKey(ctx, user.ID, planSettingKey(slug, "purchase_video"))
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageSendPurchaseVideo), nil)
+		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPurchaseVideo), cancelAdminFlowKeyboard(lang))
 	case strings.HasPrefix(data, "admin:subscription:gift_store_link:"):
 		slug := strings.TrimPrefix(data, "admin:subscription:gift_store_link:")
 		_ = a.setPendingTextKey(ctx, user.ID, planSettingKey(slug, "gift_store_link"))
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageSendGiftStoreLink), nil)
+		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendGiftStoreLink), cancelAdminFlowKeyboard(lang))
 	case data == "admin:image:verification":
 		_ = a.clearAdminPending(ctx, user.ID)
 		_ = a.setPendingImageKey(ctx, user.ID, "verification_code_image")
@@ -570,16 +572,16 @@ func (a *App) handleAdminCallback(ctx context.Context, b *tgbot.Bot, update *mod
 		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendGiftCodeImage), cancelAdminFlowKeyboard(lang))
 	case data == "admin:language:ar":
 		_ = a.db.SetDefaultLanguage(ctx, "ar")
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageLanguageUpdatedAR), nil)
+		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageLanguageUpdatedAR), adminReturnKeyboard(lang))
 	case data == "admin:language:en":
 		_ = a.db.SetDefaultLanguage(ctx, "en")
-		a.sendText(ctx, chatID, text.Message("en", text.MessageLanguageUpdatedEN), nil)
+		a.replaceAdminText(ctx, chatID, messageID, text.Message("en", text.MessageLanguageUpdatedEN), adminReturnKeyboard("en"))
 	case data == "admin:video:promo":
 		_ = a.setPendingVideoKey(ctx, user.ID, "promotional_video")
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageSendPromoVideo), nil)
+		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPromoVideo), cancelAdminFlowKeyboard(lang))
 	case data == "admin:video:purchase":
 		_ = a.setPendingVideoKey(ctx, user.ID, "purchase_video")
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageSendPurchaseVideo), nil)
+		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPurchaseVideo), cancelAdminFlowKeyboard(lang))
 	}
 
 	_, err := b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{

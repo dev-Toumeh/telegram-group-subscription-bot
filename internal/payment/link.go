@@ -8,6 +8,8 @@ import (
 	tgbot "github.com/go-telegram/bot"
 )
 
+const inviteLinkTTL = 24 * time.Hour
+
 type LinkService struct {
 	channelID string
 }
@@ -21,9 +23,11 @@ func (s *LinkService) Link(ctx context.Context, client *tgbot.Bot) (string, erro
 		return "", fmt.Errorf("PRIVATE_CHANNEL_ID is required")
 	}
 
+	now := time.Now()
 	invite, err := client.CreateChatInviteLink(ctx, &tgbot.CreateChatInviteLinkParams{
 		ChatID:      s.channelID,
-		Name:        fmt.Sprintf("subscription-%d", time.Now().Unix()),
+		Name:        fmt.Sprintf("subscription-%d", now.Unix()),
+		ExpireDate:  int(now.Add(inviteLinkTTL).Unix()),
 		MemberLimit: 1,
 	})
 	if err != nil {

@@ -49,12 +49,37 @@ func TestCodePromptKeyboardHasSkipVerificationAndMainMenu(t *testing.T) {
 	}
 }
 
+func TestAdminKeyboardHasSeparateMainOptionsWithoutVideos(t *testing.T) {
+	keyboard := asInlineKeyboard(t, adminKeyboard("en"))
+
+	want := []string{
+		"admin:overview",
+		"admin:revenue",
+		"admin:purchases",
+		"admin:visits",
+		"admin:subscription_options",
+		"admin:settings",
+	}
+	if len(keyboard.InlineKeyboard) != len(want) {
+		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
+	}
+	for i, callback := range want {
+		if len(keyboard.InlineKeyboard[i]) != 1 {
+			t.Fatalf("row %d button count = %d, want 1", i, len(keyboard.InlineKeyboard[i]))
+		}
+		if got := keyboard.InlineKeyboard[i][0].CallbackData; got != callback {
+			t.Fatalf("callback %d = %q, want %q", i, got, callback)
+		}
+	}
+}
+
 func TestSettingsKeyboardHasLanguagesGuidedImagesAndAdminMenu(t *testing.T) {
 	keyboard := asInlineKeyboard(t, settingsKeyboard("ar"))
 
 	want := []string{
 		"admin:settings:languages",
 		"admin:settings:guided_images",
+		"admin:videos",
 		"admin:menu",
 	}
 	if len(keyboard.InlineKeyboard) != len(want) {
@@ -74,6 +99,7 @@ func TestGuidedImagesKeyboardHasImageOptionsAndBackButtons(t *testing.T) {
 		"admin:image:verification",
 		"admin:image:gift_code",
 		"admin:settings",
+		"admin:menu",
 	}
 	if len(keyboard.InlineKeyboard) != len(want) {
 		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
@@ -90,6 +116,7 @@ func TestCancelAdminFlowKeyboardHasOnlyCancel(t *testing.T) {
 
 	want := []string{
 		"admin:cancel",
+		"admin:menu",
 	}
 	if len(keyboard.InlineKeyboard) != len(want) {
 		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
@@ -98,6 +125,39 @@ func TestCancelAdminFlowKeyboardHasOnlyCancel(t *testing.T) {
 		if got := keyboard.InlineKeyboard[i][0].CallbackData; got != callback {
 			t.Fatalf("callback %d = %q, want %q", i, got, callback)
 		}
+	}
+}
+
+func TestVideoKeyboardHasVideoOptionsAndAdminMenu(t *testing.T) {
+	keyboard := asInlineKeyboard(t, videoKeyboard("ar"))
+
+	want := []string{
+		"admin:video:promo",
+		"admin:video:purchase",
+		"admin:settings",
+		"admin:menu",
+	}
+	if len(keyboard.InlineKeyboard) != len(want) {
+		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
+	}
+	for i, callback := range want {
+		if len(keyboard.InlineKeyboard[i]) != 1 {
+			t.Fatalf("row %d button count = %d, want 1", i, len(keyboard.InlineKeyboard[i]))
+		}
+		if got := keyboard.InlineKeyboard[i][0].CallbackData; got != callback {
+			t.Fatalf("callback %d = %q, want %q", i, got, callback)
+		}
+	}
+}
+
+func TestAdminReturnKeyboardReturnsToAdminMenu(t *testing.T) {
+	keyboard := asInlineKeyboard(t, adminReturnKeyboard("ar"))
+
+	if len(keyboard.InlineKeyboard) != 1 {
+		t.Fatalf("row count = %d, want 1", len(keyboard.InlineKeyboard))
+	}
+	if got := keyboard.InlineKeyboard[0][0].CallbackData; got != "admin:menu" {
+		t.Fatalf("callback = %q, want admin:menu", got)
 	}
 }
 

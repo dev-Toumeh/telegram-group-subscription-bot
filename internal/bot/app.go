@@ -2,6 +2,7 @@ package bot
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -60,7 +61,7 @@ func NewApp(ctx context.Context) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	configureDebugLogging(cfg.DebugLog)
+	configureLogging(cfg.DebugLog)
 
 	database, err := db.Open(cfg.DatabasePath)
 	if err != nil {
@@ -240,22 +241,67 @@ func parseBool(raw string) bool {
 	}
 }
 
-func configureDebugLogging(enabled bool) {
-	if !enabled {
-		return
-	}
+func configureLogging(debugEnabled bool) {
 	if err := os.MkdirAll("data", 0755); err != nil {
-		log.Printf("[APP] debug log directory error=%v", err)
+		log.Printf("[APP] log directory error=%v", err)
 		return
 	}
-	file, err := os.OpenFile("data/debug.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+	importantLog, err := os.OpenFile("data/bot.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
 	if err != nil {
-		log.Printf("[APP] debug log file error=%v", err)
+		log.Printf("[APP] important log file error=%v", err)
 		return
 	}
-	log.SetOutput(io.MultiWriter(os.Stdout, file))
+
+	outputs := []io.Writer{
+		os.Stdout,
+		&importantLogWriter{out: importantLog},
+	}
+	if debugEnabled {
+		debugLog, err := os.OpenFile("data/debug.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+		if err != nil {
+			log.Printf("[APP] debug log file error=%v", err)
+		} else {
+			outputs = append(outputs, debugLog)
+		}
+	}
+	log.SetOutput(io.MultiWriter(outputs...))
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
-	log.Printf("[APP] debug file logging enabled path=data/debug.log")
+	log.Printf("[APP] important file logging enabled path=data/bot.log")
+	if debugEnabled {
+		log.Printf("[APP] debug file logging enabled path=data/debug.log")
+	}
+}
+
+type importantLogWriter struct {
+	out io.Writer
+	buf bytes.Buffer
+}
+
+func (w *importantLogWriter) Write(p []byte) (int, error) {
+	w.buf.Write(p)
+	for {
+		line, err := w.buf.ReadString('\n')
+		if err != nil {
+			w.buf.WriteString(line)
+			break
+		}
+		if isImportantLogLine(line) {
+			if _, writeErr := io.WriteString(w.out, line); writeErr != nil {
+				return 0, writeErr
+			}
+		}
+	}
+	return len(p), nil
+}
+
+func isImportantLogLine(line string) bool {
+	return strings.Contains(line, "[APP]") ||
+		strings.Contains(line, "[PAYMENT]") ||
+		strings.Contains(line, "[BINANCE]") ||
+		strings.Contains(line, "[TELEGRAM_ERROR]") ||
+		strings.Contains(strings.ToLower(line), "error") ||
+		strings.Contains(strings.ToLower(line), "fatal") ||
+		strings.Contains(strings.ToLower(line), "panic")
 }
 
 func (a *App) langFor(ctx context.Context, user *models.User) string {

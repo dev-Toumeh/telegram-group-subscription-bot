@@ -1,0 +1,22 @@
+[Unit]
+Description=Wiki Subscription Telegram Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=naseem
+Group=naseem
+WorkingDirectory=/home/naseem/app/wiki-subscription
+Environment=PATH=/usr/local/go/bin:/home/naseem/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+EnvironmentFile=/home/naseem/app/wiki-subscription/.env
+ExecStart=/home/naseem/go/bin/air -c /home/naseem/app/wiki-subscription/.air.toml
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=20
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

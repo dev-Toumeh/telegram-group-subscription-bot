@@ -19,21 +19,12 @@ func planKeyboard(lang string) models.ReplyMarkup {
 func adminKeyboard(lang string) models.ReplyMarkup {
 	return &models.InlineKeyboardMarkup{
 		InlineKeyboard: [][]models.InlineKeyboardButton{
-			{
-				{Text: text.Button(lang, text.ButtonSubscriptionOverview), CallbackData: "admin:overview"},
-				{Text: text.Button(lang, text.ButtonRevenue), CallbackData: "admin:revenue"},
-			},
-			{
-				{Text: text.Button(lang, text.ButtonPurchases), CallbackData: "admin:purchases"},
-				{Text: text.Button(lang, text.ButtonVisitsAnalytics), CallbackData: "admin:visits"},
-			},
-			{
-				{Text: text.Button(lang, text.ButtonSettings), CallbackData: "admin:settings"},
-				{Text: text.Button(lang, text.ButtonVideos), CallbackData: "admin:videos"},
-			},
-			{
-				{Text: text.Button(lang, text.ButtonSubscriptionOptions), CallbackData: "admin:subscription_options"},
-			},
+			{{Text: text.Button(lang, text.ButtonSubscriptionOverview), CallbackData: "admin:overview"}},
+			{{Text: text.Button(lang, text.ButtonRevenue), CallbackData: "admin:revenue"}},
+			{{Text: text.Button(lang, text.ButtonPurchases), CallbackData: "admin:purchases"}},
+			{{Text: text.Button(lang, text.ButtonVisitsAnalytics), CallbackData: "admin:visits"}},
+			{{Text: text.Button(lang, text.ButtonSubscriptionOptions), CallbackData: "admin:subscription_options"}},
+			{{Text: text.Button(lang, text.ButtonSettings), CallbackData: "admin:settings"}},
 		},
 	}
 }
@@ -79,6 +70,7 @@ func settingsKeyboard(lang string) models.ReplyMarkup {
 		InlineKeyboard: [][]models.InlineKeyboardButton{
 			{{Text: text.Button(lang, text.ButtonLanguages), CallbackData: "admin:settings:languages"}},
 			{{Text: text.Button(lang, text.ButtonGuidedImages), CallbackData: "admin:settings:guided_images"}},
+			{{Text: text.Button(lang, text.ButtonVideos), CallbackData: "admin:videos"}},
 			{{Text: text.Button(lang, text.ButtonAdminMenu), CallbackData: "admin:menu"}},
 		},
 	}
@@ -90,6 +82,7 @@ func guidedImagesKeyboard(lang string) models.ReplyMarkup {
 			{{Text: text.Button(lang, text.ButtonVerificationImage), CallbackData: "admin:image:verification"}},
 			{{Text: text.Button(lang, text.ButtonGiftCodeImage), CallbackData: "admin:image:gift_code"}},
 			{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:settings"}},
+			{{Text: text.Button(lang, text.ButtonAdminMenu), CallbackData: "admin:menu"}},
 		},
 	}
 }
@@ -98,6 +91,7 @@ func cancelAdminFlowKeyboard(lang string) models.ReplyMarkup {
 	return &models.InlineKeyboardMarkup{
 		InlineKeyboard: [][]models.InlineKeyboardButton{
 			{{Text: text.Button(lang, text.ButtonCancel), CallbackData: "admin:cancel"}},
+			{{Text: text.Button(lang, text.ButtonAdminMenu), CallbackData: "admin:menu"}},
 		},
 	}
 }
@@ -105,10 +99,18 @@ func cancelAdminFlowKeyboard(lang string) models.ReplyMarkup {
 func videoKeyboard(lang string) models.ReplyMarkup {
 	return &models.InlineKeyboardMarkup{
 		InlineKeyboard: [][]models.InlineKeyboardButton{
-			{
-				{Text: text.Button(lang, text.ButtonPromotionalVideo), CallbackData: "admin:video:promo"},
-				{Text: text.Button(lang, text.ButtonPurchaseVideo), CallbackData: "admin:video:purchase"},
-			},
+			{{Text: text.Button(lang, text.ButtonPromotionalVideo), CallbackData: "admin:video:promo"}},
+			{{Text: text.Button(lang, text.ButtonPurchaseVideo), CallbackData: "admin:video:purchase"}},
+			{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:settings"}},
+			{{Text: text.Button(lang, text.ButtonAdminMenu), CallbackData: "admin:menu"}},
+		},
+	}
+}
+
+func adminReturnKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonAdminMenu), CallbackData: "admin:menu"}},
 		},
 	}
 }
