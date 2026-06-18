@@ -73,6 +73,57 @@ func TestAdminKeyboardHasSeparateMainOptionsWithoutVideos(t *testing.T) {
 	}
 }
 
+func TestPaymentMethodKeyboardForAdminHasGiftStarsTONAndMainMenu(t *testing.T) {
+	keyboard := asInlineKeyboard(t, paymentMethodKeyboard("en", "3m", true))
+
+	want := []string{
+		"payment:gift_card:3m",
+		"payment:stars:3m",
+		"payment:ton:3m",
+		"menu:main",
+	}
+	if len(keyboard.InlineKeyboard) != len(want) {
+		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
+	}
+	for i, callback := range want {
+		if got := keyboard.InlineKeyboard[i][0].CallbackData; got != callback {
+			t.Fatalf("callback %d = %q, want %q", i, got, callback)
+		}
+	}
+}
+
+func TestPaymentMethodKeyboardForUserHidesTONWallet(t *testing.T) {
+	keyboard := asInlineKeyboard(t, paymentMethodKeyboard("en", "3m", false))
+
+	want := []string{
+		"payment:gift_card:3m",
+		"payment:stars:3m",
+		"menu:main",
+	}
+	if len(keyboard.InlineKeyboard) != len(want) {
+		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
+	}
+	for i, callback := range want {
+		if got := keyboard.InlineKeyboard[i][0].CallbackData; got != callback {
+			t.Fatalf("callback %d = %q, want %q", i, got, callback)
+		}
+	}
+}
+
+func TestTONPaymentKeyboardHasURLCheckAndMainMenu(t *testing.T) {
+	keyboard := asInlineKeyboard(t, tonPaymentKeyboard("en", "ton://transfer/UQTEST"))
+
+	if got := keyboard.InlineKeyboard[0][0].URL; got != "ton://transfer/UQTEST" {
+		t.Fatalf("wallet URL = %q", got)
+	}
+	if got := keyboard.InlineKeyboard[1][0].CallbackData; got != "payment:ton_check" {
+		t.Fatalf("check callback = %q", got)
+	}
+	if got := keyboard.InlineKeyboard[2][0].CallbackData; got != "menu:main" {
+		t.Fatalf("main callback = %q", got)
+	}
+}
+
 func TestSettingsKeyboardHasLanguagesGuidedImagesAndAdminMenu(t *testing.T) {
 	keyboard := asInlineKeyboard(t, settingsKeyboard("ar"))
 

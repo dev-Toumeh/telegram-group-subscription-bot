@@ -51,6 +51,47 @@ type PaymentCodeCache struct {
 	ErrorText string
 }
 
+type TONOrder struct {
+	UserID    int64
+	PlanSlug  string
+	AmountTON string
+	Comment   string
+	Status    string
+	TxHash    string
+	CreatedAt string
+	UpdatedAt string
+	PaidAt    string
+}
+
+type StarsOrder struct {
+	UserID                  int64
+	PlanSlug                string
+	AmountStars             int
+	Payload                 string
+	Status                  string
+	TelegramPaymentChargeID string
+	CreatedAt               string
+	UpdatedAt               string
+	PaidAt                  string
+}
+
+type Subscription struct {
+	UserID    int64
+	PlanSlug  string
+	Status    string
+	StartsAt  string
+	ExpiresAt string
+	UpdatedAt string
+}
+
+type RecoveryInvite struct {
+	InviteLink string
+	UserID     int64
+	PlanSlug   string
+	ExpiresAt  string
+	UsedAt     string
+}
+
 func Open(path string) (*DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
@@ -148,6 +189,36 @@ func (db *DB) migrate() error {
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS ton_orders (
+			telegram_user_id INTEGER PRIMARY KEY,
+			plan_slug TEXT NOT NULL,
+			amount_ton TEXT NOT NULL,
+			comment TEXT NOT NULL UNIQUE,
+			status TEXT NOT NULL,
+			tx_hash TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			paid_at TEXT NOT NULL DEFAULT ''
+		);`,
+		`CREATE TABLE IF NOT EXISTS stars_orders (
+			payload TEXT PRIMARY KEY,
+			telegram_user_id INTEGER NOT NULL,
+			plan_slug TEXT NOT NULL,
+			amount_stars INTEGER NOT NULL,
+			status TEXT NOT NULL,
+			telegram_payment_charge_id TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			paid_at TEXT NOT NULL DEFAULT ''
+		);`,
+		`CREATE TABLE IF NOT EXISTS recovery_invites (
+			invite_link TEXT PRIMARY KEY,
+			telegram_user_id INTEGER NOT NULL,
+			plan_slug TEXT NOT NULL,
+			expires_at TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			used_at TEXT NOT NULL DEFAULT ''
+		);`,
 	}
 
 	for _, statement := range statements {
@@ -217,6 +288,82 @@ func (db *DB) CreatePayment(ctx context.Context, payment PaymentRecord) error {
 		INSERT INTO payments (telegram_user_id, plan_slug, reference_no, token, amount, status, paid_at)
 		VALUES (?, ?, ?, ?, ?, 'paid', ?)
 	`, payment.UserID, payment.PlanSlug, payment.ReferenceNo, payment.Token, payment.Amount, time.Now().UTC().Format(time.RFC3339))
+	return err
+}
+
+func (db *DB) SaveTONOrder(ctx context.Context, order TONOrder) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := db.sql.ExecContext(ctx, `
+		INSERT INTO ton_orders (
+			telegram_user_id, plan_slug, amount_ton, comment, status, tx_hash, created_at, updated_at, paid_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(telegram_user_id) DO UPDATE SET
+			plan_slug=excluded.plan_slug,
+			amount_ton=excluded.amount_ton,
+			comment=excluded.comment,
+			status=excluded.status,
+			tx_hash=excluded.tx_hash,
+			updated_at=excluded.updated_at,
+			paid_at=excluded.paid_at
+	`, order.UserID, order.PlanSlug, order.AmountTON, order.Comment, order.Status, order.TxHash, now, now, order.PaidAt)
+	return err
+}
+
+func (db *DB) TONOrder(ctx context.Context, userID int64) (TONOrder, error) {
+	var order TONOrder
+	err := db.sql.QueryRowContext(ctx, `
+		SELECT telegram_user_id, plan_slug, amount_ton, comment, status, tx_hash, created_at, updated_at, paid_at
+		FROM ton_orders
+		WHERE telegram_user_id=?
+	`, userID).Scan(&order.UserID, &order.PlanSlug, &order.AmountTON, &order.Comment, &order.Status, &order.TxHash, &order.CreatedAt, &order.UpdatedAt, &order.PaidAt)
+	return order, err
+}
+
+func (db *DB) MarkTONOrderPaid(ctx context.Context, userID int64, txHash string) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := db.sql.ExecContext(ctx, `
+		UPDATE ton_orders
+		SET status='paid', tx_hash=?, paid_at=?, updated_at=?
+		WHERE telegram_user_id=?
+	`, txHash, now, now, userID)
+	return err
+}
+
+func (db *DB) SaveStarsOrder(ctx context.Context, order StarsOrder) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := db.sql.ExecContext(ctx, `
+		INSERT INTO stars_orders (
+			payload, telegram_user_id, plan_slug, amount_stars, status, telegram_payment_charge_id, created_at, updated_at, paid_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(payload) DO UPDATE SET
+			telegram_user_id=excluded.telegram_user_id,
+			plan_slug=excluded.plan_slug,
+			amount_stars=excluded.amount_stars,
+			status=excluded.status,
+			telegram_payment_charge_id=excluded.telegram_payment_charge_id,
+			updated_at=excluded.updated_at,
+			paid_at=excluded.paid_at
+	`, order.Payload, order.UserID, order.PlanSlug, order.AmountStars, order.Status, order.TelegramPaymentChargeID, now, now, order.PaidAt)
+	return err
+}
+
+func (db *DB) StarsOrderByPayload(ctx context.Context, payload string) (StarsOrder, error) {
+	var order StarsOrder
+	err := db.sql.QueryRowContext(ctx, `
+		SELECT payload, telegram_user_id, plan_slug, amount_stars, status, telegram_payment_charge_id, created_at, updated_at, paid_at
+		FROM stars_orders
+		WHERE payload=?
+	`, payload).Scan(&order.Payload, &order.UserID, &order.PlanSlug, &order.AmountStars, &order.Status, &order.TelegramPaymentChargeID, &order.CreatedAt, &order.UpdatedAt, &order.PaidAt)
+	return order, err
+}
+
+func (db *DB) MarkStarsOrderPaid(ctx context.Context, payload, chargeID string) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := db.sql.ExecContext(ctx, `
+		UPDATE stars_orders
+		SET status='paid', telegram_payment_charge_id=?, paid_at=?, updated_at=?
+		WHERE payload=?
+	`, chargeID, now, now, payload)
 	return err
 }
 
@@ -315,6 +462,108 @@ func (db *DB) UpsertSubscription(ctx context.Context, userID int64, planSlug str
 	return err
 }
 
+func (db *DB) ActiveSubscription(ctx context.Context, userID int64, now time.Time) (Subscription, bool, error) {
+	var subscription Subscription
+	err := db.sql.QueryRowContext(ctx, `
+		SELECT telegram_user_id, plan_slug, status, starts_at, expires_at, updated_at
+		FROM subscriptions
+		WHERE telegram_user_id=? AND status='active' AND expires_at > ?
+	`, userID, now.UTC().Format(time.RFC3339)).Scan(
+		&subscription.UserID,
+		&subscription.PlanSlug,
+		&subscription.Status,
+		&subscription.StartsAt,
+		&subscription.ExpiresAt,
+		&subscription.UpdatedAt,
+	)
+	if err == sql.ErrNoRows {
+		return Subscription{}, false, nil
+	}
+	if err != nil {
+		return Subscription{}, false, err
+	}
+	return subscription, true, nil
+}
+
+func (db *DB) ExpiredActiveSubscriptions(ctx context.Context, now time.Time) ([]Subscription, error) {
+	rows, err := db.sql.QueryContext(ctx, `
+		SELECT telegram_user_id, plan_slug, status, starts_at, expires_at, updated_at
+		FROM subscriptions
+		WHERE status='active' AND expires_at <= ?
+		ORDER BY expires_at
+	`, now.UTC().Format(time.RFC3339))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var result []Subscription
+	for rows.Next() {
+		var subscription Subscription
+		if err := rows.Scan(
+			&subscription.UserID,
+			&subscription.PlanSlug,
+			&subscription.Status,
+			&subscription.StartsAt,
+			&subscription.ExpiresAt,
+			&subscription.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		result = append(result, subscription)
+	}
+	return result, rows.Err()
+}
+
+func (db *DB) MarkSubscriptionExpired(ctx context.Context, userID int64) error {
+	_, err := db.sql.ExecContext(ctx, `
+		UPDATE subscriptions
+		SET status='expired', updated_at=?
+		WHERE telegram_user_id=? AND status='active'
+	`, time.Now().UTC().Format(time.RFC3339), userID)
+	return err
+}
+
+func (db *DB) SaveRecoveryInvite(ctx context.Context, inviteLink string, userID int64, planSlug string, expiresAt time.Time) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := db.sql.ExecContext(ctx, `
+		INSERT INTO recovery_invites (invite_link, telegram_user_id, plan_slug, expires_at, created_at, used_at)
+		VALUES (?, ?, ?, ?, ?, '')
+		ON CONFLICT(invite_link) DO UPDATE SET
+			telegram_user_id=excluded.telegram_user_id,
+			plan_slug=excluded.plan_slug,
+			expires_at=excluded.expires_at,
+			created_at=excluded.created_at,
+			used_at=''
+	`, inviteLink, userID, planSlug, expiresAt.UTC().Format(time.RFC3339), now)
+	return err
+}
+
+func (db *DB) RecoveryInvite(ctx context.Context, inviteLink string) (RecoveryInvite, bool, error) {
+	var invite RecoveryInvite
+	err := db.sql.QueryRowContext(ctx, `
+		SELECT invite_link, telegram_user_id, plan_slug, expires_at, used_at
+		FROM recovery_invites
+		WHERE invite_link=?
+	`, inviteLink).Scan(&invite.InviteLink, &invite.UserID, &invite.PlanSlug, &invite.ExpiresAt, &invite.UsedAt)
+	if err == sql.ErrNoRows {
+		return RecoveryInvite{}, false, nil
+	}
+	if err != nil {
+		return RecoveryInvite{}, false, err
+	}
+	return invite, true, nil
+}
+
+func (db *DB) MarkRecoveryInviteUsed(ctx context.Context, inviteLink string) error {
+	_, err := db.sql.ExecContext(ctx, `
+		UPDATE recovery_invites
+		SET used_at=?
+		WHERE invite_link=?
+	`, time.Now().UTC().Format(time.RFC3339), inviteLink)
+	return err
+}
+
 func (db *DB) SubscriptionStats(ctx context.Context) (active int, expired int, err error) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	if err = db.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM subscriptions WHERE status='active' AND expires_at > ?`, now).Scan(&active); err != nil {
@@ -329,10 +578,10 @@ func (db *DB) SubscriptionStats(ctx context.Context) (active int, expired int, e
 func (db *DB) RevenueStats(ctx context.Context) (string, int, error) {
 	var total string
 	var count int
-	if err := db.sql.QueryRowContext(ctx, `SELECT COALESCE(printf('%.8f', SUM(CAST(amount AS REAL))), '0.00000000') FROM payments WHERE status='paid'`).Scan(&total); err != nil {
+	if err := db.sql.QueryRowContext(ctx, `SELECT COALESCE(printf('%.8f', SUM(CAST(amount AS REAL))), '0.00000000') FROM payments WHERE status='paid' AND token='USDC'`).Scan(&total); err != nil {
 		return "", 0, err
 	}
-	if err := db.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM payments WHERE status='paid'`).Scan(&count); err != nil {
+	if err := db.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM payments WHERE status='paid' AND token='USDC'`).Scan(&count); err != nil {
 		return "", 0, err
 	}
 	return total, count, nil

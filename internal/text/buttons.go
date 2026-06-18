@@ -31,6 +31,11 @@ const (
 	ButtonCancel               Key = "button_cancel"
 	ButtonSendCode             Key = "button_send_code"
 	ButtonSkipVerification     Key = "button_skip_verification"
+	ButtonPayGiftCard          Key = "button_pay_gift_card"
+	ButtonPayStars             Key = "button_pay_stars"
+	ButtonPayTelegramWallet    Key = "button_pay_telegram_wallet"
+	ButtonOpenWallet           Key = "button_open_wallet"
+	ButtonCheckPayment         Key = "button_check_payment"
 )
 
 var buttons = map[Key]map[Lang]string{
@@ -64,4 +69,9 @@ var buttons = map[Key]map[Lang]string{
 	ButtonCancel:               {AR: "❌ إلغاء", EN: "❌ Cancel"},
 	ButtonSendCode:             {AR: "➡️ الانتقال لإرسال الكود", EN: "➡️ Go to Code Step"},
 	ButtonSkipVerification:     {AR: "🎁 لا أملك كود التحقق، الانتقال لإرسال كود الهدية", EN: "🎁 I don't have a verification code, send gift code"},
+	ButtonPayGiftCard:          {AR: "🎁 الدفع ببطاقة الهدية (أرخص)", EN: "🎁 Pay using Gift Card (cheaper)"},
+	ButtonPayStars:             {AR: "⭐ الدفع بنجوم تيليجرام", EN: "⭐ Pay with Telegram Stars"},
+	ButtonPayTelegramWallet:    {AR: "💎 الدفع بمحفظة تيليجرام", EN: "💎 Pay with Telegram Wallet"},
+	ButtonOpenWallet:           {AR: "💎 فتح المحفظة", EN: "💎 Open Wallet"},
+	ButtonCheckPayment:         {AR: "✅ التحقق من الدفع", EN: "✅ Check Payment"},
 }

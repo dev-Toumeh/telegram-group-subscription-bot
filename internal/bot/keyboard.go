@@ -29,6 +29,32 @@ func adminKeyboard(lang string) models.ReplyMarkup {
 	}
 }
 
+func paymentMethodKeyboard(lang, planSlug string, admin bool) models.ReplyMarkup {
+	keyboard := [][]models.InlineKeyboardButton{
+		{{Text: text.Button(lang, text.ButtonPayGiftCard), CallbackData: "payment:gift_card:" + planSlug}},
+		{{Text: text.Button(lang, text.ButtonPayStars), CallbackData: "payment:stars:" + planSlug}},
+	}
+	if admin {
+		keyboard = append(keyboard,
+			[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonPayTelegramWallet), CallbackData: "payment:ton:" + planSlug}},
+		)
+	}
+	keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonMainMenu), CallbackData: "menu:main"}})
+	return &models.InlineKeyboardMarkup{InlineKeyboard: keyboard}
+}
+
+func tonPaymentKeyboard(lang, walletURL string) models.ReplyMarkup {
+	keyboard := [][]models.InlineKeyboardButton{}
+	if walletURL != "" {
+		keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonOpenWallet), URL: walletURL}})
+	}
+	keyboard = append(keyboard,
+		[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonCheckPayment), CallbackData: "payment:ton_check"}},
+		[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonMainMenu), CallbackData: "menu:main"}},
+	)
+	return &models.InlineKeyboardMarkup{InlineKeyboard: keyboard}
+}
+
 func subscriptionOptionsKeyboard(lang string) models.ReplyMarkup {
 	return &models.InlineKeyboardMarkup{
 		InlineKeyboard: [][]models.InlineKeyboardButton{

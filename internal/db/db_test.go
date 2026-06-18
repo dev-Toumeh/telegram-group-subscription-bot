@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func openDBForTest(t *testing.T) *DB {
@@ -64,5 +65,34 @@ func TestVisitStatsCountOnlyRecordedStarts(t *testing.T) {
 	}
 	if total != 2 || unique != 1 {
 		t.Fatalf("stats after second /start = total %d unique %d, want 2/1", total, unique)
+	}
+}
+
+func TestActiveSubscriptionReturnsOnlyUnexpiredActiveSubscription(t *testing.T) {
+	ctx := context.Background()
+	database := openDBForTest(t)
+	now := time.Date(2026, 6, 14, 12, 0, 0, 0, time.UTC)
+
+	if err := database.UpsertSubscription(ctx, 1001, "1m", now.AddDate(0, 0, -5), now.AddDate(0, 0, 5)); err != nil {
+		t.Fatal(err)
+	}
+	subscription, ok, err := database.ActiveSubscription(ctx, 1001, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		t.Fatal("active subscription not found")
+	}
+	if subscription.UserID != 1001 || subscription.PlanSlug != "1m" {
+		t.Fatalf("subscription = %+v", subscription)
+	}
+
+	if err := database.UpsertSubscription(ctx, 1002, "1m", now.AddDate(0, 0, -10), now.AddDate(0, 0, -1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := database.ActiveSubscription(ctx, 1002, now); err != nil {
+		t.Fatal(err)
+	} else if ok {
+		t.Fatal("expired subscription returned as active")
 	}
 }

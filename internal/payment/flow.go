@@ -358,6 +358,45 @@ func (s *FlowService) HandleCode(ctx context.Context, userID int64, code string,
 	return outcome, nil
 }
 
+func (s *FlowService) ConfirmExternalPayment(ctx context.Context, userID int64, planSlug, reference, token, amount string, bot *tgbot.Bot) (RedeemOutcome, error) {
+	plan, ok := s.plans.Get(planSlug)
+	if !ok {
+		return RedeemOutcome{}, fmt.Errorf("unknown plan")
+	}
+	startsAt := time.Now().UTC()
+	expiresAt := startsAt.AddDate(0, plan.Months, 0)
+	outcome := RedeemOutcome{
+		Token:          token,
+		Amount:         amount,
+		RequiredAmount: amount,
+		ExpiresAt:      expiresAt,
+	}
+	if err := s.db.CreatePayment(ctx, db.PaymentRecord{
+		UserID:      userID,
+		PlanSlug:    planSlug,
+		ReferenceNo: reference,
+		Token:       token,
+		Amount:      amount,
+	}); err != nil {
+		log.Printf("[PAYMENT] external save_payment_error user=%d plan=%s token=%s amount=%s reference=%s error=%v", userID, planSlug, token, amount, reference, err)
+		return RedeemOutcome{}, err
+	}
+	if err := s.db.UpsertSubscription(ctx, userID, planSlug, startsAt, expiresAt); err != nil {
+		log.Printf("[PAYMENT] external save_subscription_error user=%d plan=%s token=%s amount=%s reference=%s error=%v", userID, planSlug, token, amount, reference, err)
+		return RedeemOutcome{}, err
+	}
+	link, err := s.channel.Link(ctx, bot)
+	if err != nil {
+		log.Printf("[PAYMENT] external invite_link_error user=%d plan=%s token=%s amount=%s reference=%s error=%v", userID, planSlug, token, amount, reference, err)
+		_ = s.db.ClearPaymentAttempt(ctx, userID)
+		return outcome, ErrInviteLink
+	}
+	_ = s.db.ClearPaymentAttempt(ctx, userID)
+	log.Printf("[PAYMENT] external success user=%d plan=%s token=%s amount=%s reference=%s expires=%s", userID, planSlug, token, amount, reference, expiresAt.Format("2006-01-02"))
+	outcome.InviteLink = link
+	return outcome, nil
+}
+
 func (s *FlowService) Attempt(ctx context.Context, userID int64) (db.PaymentAttempt, error) {
 	return s.db.PaymentAttempt(ctx, userID)
 }

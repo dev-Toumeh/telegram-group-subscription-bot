@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	tgbot "github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -34,6 +35,15 @@ type Config struct {
 	Plan1MUSDC          string
 	Plan3MUSDC          string
 	Plan6MUSDC          string
+	Plan1MTON           string
+	Plan3MTON           string
+	Plan6MTON           string
+	Plan1MStars         string
+	Plan3MStars         string
+	Plan6MStars         string
+	TONReceiveAddress   string
+	TONAPIKey           string
+	TONAPIBaseURL       string
 	GiftStoreLink       string
 	PlanGiftStoreLinks  map[string]string
 	PlanPurchaseVideos  map[string]string
@@ -52,6 +62,7 @@ type App struct {
 	payment   *payment.LinkService
 	flow      *payment.FlowService
 	plans     *subscription.Catalog
+	ton       *payment.TONClient
 }
 
 func NewApp(ctx context.Context) (*App, error) {
@@ -83,13 +94,15 @@ func NewApp(ctx context.Context) (*App, error) {
 		db:        database,
 		analytics: analytics.NewService(database),
 		payment:   payment.NewLinkService(cfg.PrivateChannelID),
+		ton:       payment.NewTONClient(cfg.TONAPIBaseURL, cfg.TONAPIKey),
 	}
-	plans := subscription.NewCatalog(cfg.Plan1MUSDC, cfg.Plan3MUSDC, cfg.Plan6MUSDC)
+	plans := subscription.NewCatalogWithPayments(cfg.Plan1MUSDC, cfg.Plan3MUSDC, cfg.Plan6MUSDC, cfg.Plan1MTON, cfg.Plan3MTON, cfg.Plan6MTON, cfg.Plan1MStars, cfg.Plan3MStars, cfg.Plan6MStars)
 	app.plans = plans
 	binance := payment.NewBinanceClient(cfg.BinanceAPIKey, cfg.BinanceAPISecret, cfg.DebugLog)
 	app.flow = payment.NewFlowService(database, binance, app.payment, plans)
 
 	opts := []tgbot.Option{
+		tgbot.WithAllowedUpdates(tgbot.AllowedUpdates{"message", "callback_query", "pre_checkout_query", "my_chat_member", "chat_member", "chat_join_request"}),
 		tgbot.WithDefaultHandler(app.handleMessage),
 		tgbot.WithCallbackQueryDataHandler("plan:", tgbot.MatchTypePrefix, app.handlePlan),
 		tgbot.WithCallbackQueryDataHandler("admin:", tgbot.MatchTypePrefix, app.handleAdminCallback),
@@ -121,22 +134,116 @@ func NewApp(ctx context.Context) (*App, error) {
 func (a *App) Run(ctx context.Context) error {
 	defer a.db.Close()
 	log.Printf("[APP] starting bot debug_log=%v database=%s private_channel_configured=%v binance_configured=%v", a.cfg.DebugLog, a.cfg.DatabasePath, strings.TrimSpace(a.cfg.PrivateChannelID) != "", strings.TrimSpace(a.cfg.BinanceAPIKey) != "" && strings.TrimSpace(a.cfg.BinanceAPISecret) != "")
+	go a.runExpiredSubscriptionCleanup(ctx)
 	a.bot.Start(ctx)
 	return nil
 }
 
+func (a *App) runExpiredSubscriptionCleanup(ctx context.Context) {
+	a.cleanupExpiredSubscriptions(ctx)
+
+	ticker := time.NewTicker(24 * time.Hour)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			a.cleanupExpiredSubscriptions(ctx)
+		}
+	}
+}
+
+func (a *App) cleanupExpiredSubscriptions(ctx context.Context) {
+	if strings.TrimSpace(a.cfg.PrivateChannelID) == "" {
+		return
+	}
+
+	subscriptions, err := a.db.ExpiredActiveSubscriptions(ctx, time.Now().UTC())
+	if err != nil {
+		log.Printf("[SUBSCRIPTION] expiry_cleanup_lookup_error error=%v", err)
+		return
+	}
+
+	for _, subscription := range subscriptions {
+		if _, ok := a.cfg.AdminIDs[subscription.UserID]; ok {
+			log.Printf("[SUBSCRIPTION] expiry_cleanup_skip_admin user=%d plan=%s expires=%s", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt)
+			continue
+		}
+
+		member, err := a.bot.GetChatMember(ctx, &tgbot.GetChatMemberParams{
+			ChatID: a.cfg.PrivateChannelID,
+			UserID: subscription.UserID,
+		})
+		if err != nil {
+			log.Printf("[SUBSCRIPTION] expiry_cleanup_member_error user=%d plan=%s expires=%s error=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, err)
+			continue
+		}
+		if member != nil && (member.Type == models.ChatMemberTypeOwner || member.Type == models.ChatMemberTypeAdministrator) {
+			log.Printf("[SUBSCRIPTION] expiry_cleanup_skip_channel_admin user=%d plan=%s expires=%s status=%s", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, member.Type)
+			continue
+		}
+
+		removed := false
+		if member == nil || member.Type == models.ChatMemberTypeMember || (member.Type == models.ChatMemberTypeRestricted && member.Restricted != nil && member.Restricted.IsMember) {
+			if _, err := a.bot.BanChatMember(ctx, &tgbot.BanChatMemberParams{
+				ChatID:         a.cfg.PrivateChannelID,
+				UserID:         subscription.UserID,
+				RevokeMessages: false,
+			}); err != nil {
+				log.Printf("[SUBSCRIPTION] expiry_cleanup_ban_error user=%d plan=%s expires=%s error=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, err)
+				continue
+			}
+			removed = true
+
+			if _, err := a.bot.UnbanChatMember(ctx, &tgbot.UnbanChatMemberParams{
+				ChatID:       a.cfg.PrivateChannelID,
+				UserID:       subscription.UserID,
+				OnlyIfBanned: true,
+			}); err != nil {
+				log.Printf("[SUBSCRIPTION] expiry_cleanup_unban_error user=%d plan=%s expires=%s error=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, err)
+			}
+		}
+
+		if err := a.db.MarkSubscriptionExpired(ctx, subscription.UserID); err != nil {
+			log.Printf("[SUBSCRIPTION] expiry_cleanup_mark_error user=%d plan=%s expires=%s error=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, err)
+			continue
+		}
+
+		message := "your subscription was finished you have been removed from the group, thx for your support"
+		if _, err := a.bot.SendMessage(ctx, &tgbot.SendMessageParams{
+			ChatID: subscription.UserID,
+			Text:   message,
+		}); err != nil {
+			log.Printf("[SUBSCRIPTION] expiry_cleanup_notify_error user=%d plan=%s expires=%s removed=%v error=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, removed, err)
+		}
+
+		log.Printf("[SUBSCRIPTION] expiry_cleanup_done user=%d plan=%s expires=%s removed=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, removed)
+	}
+}
+
 func loadConfig() (Config, error) {
 	cfg := Config{
-		Token:            os.Getenv("BOT_TOKEN"),
-		PrivateChannelID: os.Getenv("PRIVATE_CHANNEL_ID"),
-		DefaultLanguage:  strings.ToLower(defaultString(os.Getenv("DEFAULT_LANGUAGE"), "ar")),
-		DatabasePath:     defaultString(os.Getenv("DATABASE_PATH"), "./data/bot.db"),
-		BinanceAPIKey:    os.Getenv("BINANCE_API_KEY"),
-		BinanceAPISecret: os.Getenv("BINANCE_API_SECRET"),
-		Plan1MUSDC:       os.Getenv("PLAN_1M_USDC"),
-		Plan3MUSDC:       os.Getenv("PLAN_3M_USDC"),
-		Plan6MUSDC:       os.Getenv("PLAN_6M_USDC"),
-		GiftStoreLink:    os.Getenv("GIFT_STORE_LINK"),
+		Token:             os.Getenv("BOT_TOKEN"),
+		PrivateChannelID:  os.Getenv("PRIVATE_CHANNEL_ID"),
+		DefaultLanguage:   strings.ToLower(defaultString(os.Getenv("DEFAULT_LANGUAGE"), "ar")),
+		DatabasePath:      defaultString(os.Getenv("DATABASE_PATH"), "./data/bot.db"),
+		BinanceAPIKey:     os.Getenv("BINANCE_API_KEY"),
+		BinanceAPISecret:  os.Getenv("BINANCE_API_SECRET"),
+		Plan1MUSDC:        os.Getenv("PLAN_1M_USDC"),
+		Plan3MUSDC:        os.Getenv("PLAN_3M_USDC"),
+		Plan6MUSDC:        os.Getenv("PLAN_6M_USDC"),
+		Plan1MTON:         os.Getenv("PLAN_1M_TON"),
+		Plan3MTON:         os.Getenv("PLAN_3M_TON"),
+		Plan6MTON:         os.Getenv("PLAN_6M_TON"),
+		Plan1MStars:       os.Getenv("PLAN_1M_STARS"),
+		Plan3MStars:       os.Getenv("PLAN_3M_STARS"),
+		Plan6MStars:       os.Getenv("PLAN_6M_STARS"),
+		TONReceiveAddress: os.Getenv("TON_RECEIVE_ADDRESS"),
+		TONAPIKey:         os.Getenv("TON_API_KEY"),
+		TONAPIBaseURL:     os.Getenv("TON_API_BASE_URL"),
+		GiftStoreLink:     os.Getenv("GIFT_STORE_LINK"),
 		PlanGiftStoreLinks: map[string]string{
 			"1m": os.Getenv("PLAN_1M_GIFT_STORE_LINK"),
 			"3m": os.Getenv("PLAN_3M_GIFT_STORE_LINK"),
@@ -171,6 +278,24 @@ func loadRuntimeSettings(ctx context.Context, database *db.DB, cfg *Config) erro
 		return err
 	}
 	if cfg.Plan6MUSDC, err = database.Setting(ctx, "plan_6m_usdc", cfg.Plan6MUSDC); err != nil {
+		return err
+	}
+	if cfg.Plan1MTON, err = database.Setting(ctx, "plan_1m_ton", cfg.Plan1MTON); err != nil {
+		return err
+	}
+	if cfg.Plan3MTON, err = database.Setting(ctx, "plan_3m_ton", cfg.Plan3MTON); err != nil {
+		return err
+	}
+	if cfg.Plan6MTON, err = database.Setting(ctx, "plan_6m_ton", cfg.Plan6MTON); err != nil {
+		return err
+	}
+	if cfg.Plan1MStars, err = database.Setting(ctx, "plan_1m_stars", cfg.Plan1MStars); err != nil {
+		return err
+	}
+	if cfg.Plan3MStars, err = database.Setting(ctx, "plan_3m_stars", cfg.Plan3MStars); err != nil {
+		return err
+	}
+	if cfg.Plan6MStars, err = database.Setting(ctx, "plan_6m_stars", cfg.Plan6MStars); err != nil {
 		return err
 	}
 	if cfg.GiftStoreLink, err = database.Setting(ctx, "gift_store_link", cfg.GiftStoreLink); err != nil {
@@ -297,6 +422,8 @@ func (w *importantLogWriter) Write(p []byte) (int, error) {
 func isImportantLogLine(line string) bool {
 	return strings.Contains(line, "[APP]") ||
 		strings.Contains(line, "[PAYMENT]") ||
+		strings.Contains(line, "[MEMBERSHIP]") ||
+		strings.Contains(line, "[SUBSCRIPTION]") ||
 		strings.Contains(line, "[BINANCE]") ||
 		strings.Contains(line, "[TELEGRAM_ERROR]") ||
 		strings.Contains(strings.ToLower(line), "error") ||

@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
+	"time"
 
 	tgbot "github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -16,9 +18,25 @@ import (
 )
 
 func (a *App) handleMessage(ctx context.Context, b *tgbot.Bot, update *models.Update) {
+	if update.ChatJoinRequest != nil {
+		a.handleChatJoinRequest(ctx, update.ChatJoinRequest)
+		return
+	}
+	if a.logMembershipUpdate(update) {
+		return
+	}
+	if update.PreCheckoutQuery != nil {
+		a.handleStarsPreCheckout(ctx, b, update)
+		return
+	}
+	if update.Message != nil && update.Message.SuccessfulPayment != nil {
+		a.handleStarsSuccessfulPayment(ctx, update)
+		return
+	}
 	if update.Message == nil || update.Message.From == nil {
 		return
 	}
+	a.logMessageMembership(update.Message)
 	a.logIncomingMessage(update)
 
 	user := update.Message.From
@@ -37,6 +55,9 @@ func (a *App) handleMessage(ctx context.Context, b *tgbot.Bot, update *models.Up
 		_ = a.db.ClearPaymentAttempt(ctx, user.ID)
 		if !a.isAdmin(user) {
 			_ = a.db.RecordStart(ctx, user.ID)
+		}
+		if a.sendActiveSubscriptionInvite(ctx, update.Message.Chat.ID, user.ID, lang) {
+			return
 		}
 		a.sendPromo(ctx, update.Message.Chat.ID, lang)
 		return
@@ -185,7 +206,212 @@ func (a *App) handleMessage(ctx context.Context, b *tgbot.Bot, update *models.Up
 		}
 	}
 
+	if a.sendActiveSubscriptionInvite(ctx, update.Message.Chat.ID, user.ID, lang) {
+		return
+	}
 	a.sendPromo(ctx, update.Message.Chat.ID, lang)
+}
+
+func (a *App) handleChatJoinRequest(ctx context.Context, request *models.ChatJoinRequest) {
+	inviteLink := ""
+	if request.InviteLink != nil {
+		inviteLink = strings.TrimSpace(request.InviteLink.InviteLink)
+	}
+	if inviteLink == "" {
+		log.Printf("[MEMBERSHIP] join_request ignored user=%d username=%s chat=%d reason=no_invite_link", request.From.ID, request.From.Username, request.Chat.ID)
+		return
+	}
+	recovery, ok, err := a.db.RecoveryInvite(ctx, inviteLink)
+	if err != nil {
+		log.Printf("[MEMBERSHIP] join_request recovery_lookup_error user=%d username=%s chat=%d invite=%q error=%v", request.From.ID, request.From.Username, request.Chat.ID, inviteLink, err)
+		return
+	}
+	if !ok {
+		log.Printf("[MEMBERSHIP] join_request ignored user=%d username=%s chat=%d invite=%q reason=not_recovery", request.From.ID, request.From.Username, request.Chat.ID, inviteLink)
+		return
+	}
+	if recovery.UsedAt != "" || request.From.ID != recovery.UserID {
+		_, declineErr := a.bot.DeclineChatJoinRequest(ctx, &tgbot.DeclineChatJoinRequestParams{
+			ChatID: request.Chat.ID,
+			UserID: request.From.ID,
+		})
+		log.Printf("[MEMBERSHIP] recovery_decline user=%d username=%s target=%d plan=%s chat=%d invite=%q used=%v error=%v", request.From.ID, request.From.Username, recovery.UserID, recovery.PlanSlug, request.Chat.ID, inviteLink, recovery.UsedAt != "", declineErr)
+		return
+	}
+	if _, ok, err := a.db.ActiveSubscription(ctx, request.From.ID, time.Now().UTC()); err != nil || !ok {
+		_, declineErr := a.bot.DeclineChatJoinRequest(ctx, &tgbot.DeclineChatJoinRequestParams{
+			ChatID: request.Chat.ID,
+			UserID: request.From.ID,
+		})
+		log.Printf("[MEMBERSHIP] recovery_decline user=%d username=%s plan=%s chat=%d invite=%q reason=inactive active_error=%v decline_error=%v", request.From.ID, request.From.Username, recovery.PlanSlug, request.Chat.ID, inviteLink, err, declineErr)
+		return
+	}
+	_, approveErr := a.bot.ApproveChatJoinRequest(ctx, &tgbot.ApproveChatJoinRequestParams{
+		ChatID: request.Chat.ID,
+		UserID: request.From.ID,
+	})
+	if approveErr != nil {
+		log.Printf("[MEMBERSHIP] recovery_approve_error user=%d username=%s plan=%s chat=%d invite=%q error=%v", request.From.ID, request.From.Username, recovery.PlanSlug, request.Chat.ID, inviteLink, approveErr)
+		return
+	}
+	if err := a.db.MarkRecoveryInviteUsed(ctx, inviteLink); err != nil {
+		log.Printf("[MEMBERSHIP] recovery_mark_used_error user=%d invite=%q error=%v", request.From.ID, inviteLink, err)
+	}
+	_, revokeErr := a.bot.RevokeChatInviteLink(ctx, &tgbot.RevokeChatInviteLinkParams{
+		ChatID:     request.Chat.ID,
+		InviteLink: inviteLink,
+	})
+	log.Printf("[MEMBERSHIP] recovery_approved user=%d username=%s plan=%s chat=%d invite=%q revoke_error=%v", request.From.ID, request.From.Username, recovery.PlanSlug, request.Chat.ID, inviteLink, revokeErr)
+}
+
+func (a *App) sendActiveSubscriptionInvite(ctx context.Context, chatID int64, userID int64, lang string) bool {
+	subscription, ok, err := a.db.ActiveSubscription(ctx, userID, time.Now().UTC())
+	if err != nil {
+		log.Printf("[SUBSCRIPTION] active_lookup_error user=%d error=%v", userID, err)
+		return false
+	}
+	if !ok {
+		return false
+	}
+	expiresAt := paymentflow.ParseRFC3339Time(subscription.ExpiresAt)
+	inside, err := a.isPrivateChannelMember(ctx, userID)
+	if err != nil {
+		log.Printf("[SUBSCRIPTION] active_membership_check_error user=%d plan=%s expires=%s error=%v", userID, subscription.PlanSlug, subscription.ExpiresAt, err)
+		a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, expiresAt.Format("2006-01-02")), backToMainMenuKeyboard(lang))
+		return true
+	}
+	if inside {
+		log.Printf("[SUBSCRIPTION] active_member_inside user=%d plan=%s expires=%s", userID, subscription.PlanSlug, subscription.ExpiresAt)
+		a.sendText(ctx, chatID, text.Message(lang, text.MessageActiveSubscriptionInside, expiresAt.Format("2006-01-02")), nil)
+		return true
+	}
+	link, err := a.payment.Link(ctx, a.bot)
+	if err != nil {
+		log.Printf("[SUBSCRIPTION] active_invite_error user=%d plan=%s expires=%s error=%v", userID, subscription.PlanSlug, subscription.ExpiresAt, err)
+		a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, expiresAt.Format("2006-01-02")), backToMainMenuKeyboard(lang))
+		return true
+	}
+	log.Printf("[SUBSCRIPTION] active_invite user=%d plan=%s expires=%s", userID, subscription.PlanSlug, subscription.ExpiresAt)
+	a.sendText(ctx, chatID, text.Message(lang, text.MessageActiveSubscriptionLink, link, expiresAt.Format("2006-01-02")), nil)
+	return true
+}
+
+func (a *App) isPrivateChannelMember(ctx context.Context, userID int64) (bool, error) {
+	if strings.TrimSpace(a.cfg.PrivateChannelID) == "" {
+		return false, nil
+	}
+	member, err := a.bot.GetChatMember(ctx, &tgbot.GetChatMemberParams{
+		ChatID: a.cfg.PrivateChannelID,
+		UserID: userID,
+	})
+	if err != nil {
+		return false, err
+	}
+	if member == nil {
+		return false, nil
+	}
+	switch member.Type {
+	case models.ChatMemberTypeOwner, models.ChatMemberTypeAdministrator, models.ChatMemberTypeMember:
+		return true, nil
+	case models.ChatMemberTypeRestricted:
+		return member.Restricted != nil && member.Restricted.IsMember, nil
+	default:
+		return false, nil
+	}
+}
+
+func (a *App) logMembershipUpdate(update *models.Update) bool {
+	if update.ChatMember != nil {
+		a.logChatMemberUpdated("chat_member", update.ChatMember)
+		return true
+	}
+	if update.MyChatMember != nil {
+		a.logChatMemberUpdated("my_chat_member", update.MyChatMember)
+		return true
+	}
+	return false
+}
+
+func (a *App) logChatMemberUpdated(kind string, event *models.ChatMemberUpdated) {
+	user := chatMemberUser(event.NewChatMember)
+	if user == nil {
+		user = chatMemberUser(event.OldChatMember)
+	}
+	userID := int64(0)
+	username := ""
+	if user != nil {
+		userID = user.ID
+		username = user.Username
+	}
+	inviteName := ""
+	inviteLink := ""
+	if event.InviteLink != nil {
+		inviteName = event.InviteLink.Name
+		inviteLink = event.InviteLink.InviteLink
+	}
+	log.Printf(
+		"[MEMBERSHIP] kind=%s chat=%d chat_type=%s chat_title=%q actor=%d actor_username=%s user=%d username=%s old=%s new=%s invite_name=%q invite_link=%q via_join_request=%v",
+		kind,
+		event.Chat.ID,
+		event.Chat.Type,
+		event.Chat.Title,
+		event.From.ID,
+		event.From.Username,
+		userID,
+		username,
+		event.OldChatMember.Type,
+		event.NewChatMember.Type,
+		inviteName,
+		inviteLink,
+		event.ViaJoinRequest,
+	)
+}
+
+func (a *App) logMessageMembership(message *models.Message) {
+	for _, user := range message.NewChatMembers {
+		log.Printf("[MEMBERSHIP] kind=message_join chat=%d chat_type=%s chat_title=%q actor=%d actor_username=%s user=%d username=%s", message.Chat.ID, message.Chat.Type, message.Chat.Title, message.From.ID, message.From.Username, user.ID, user.Username)
+	}
+	if message.LeftChatMember != nil {
+		user := message.LeftChatMember
+		log.Printf("[MEMBERSHIP] kind=message_left chat=%d chat_type=%s chat_title=%q actor=%d actor_username=%s user=%d username=%s", message.Chat.ID, message.Chat.Type, message.Chat.Title, message.From.ID, message.From.Username, user.ID, user.Username)
+	}
+}
+
+func chatMemberUser(member models.ChatMember) *models.User {
+	switch member.Type {
+	case models.ChatMemberTypeOwner:
+		if member.Owner == nil {
+			return nil
+		}
+		return member.Owner.User
+	case models.ChatMemberTypeAdministrator:
+		if member.Administrator == nil {
+			return nil
+		}
+		return &member.Administrator.User
+	case models.ChatMemberTypeMember:
+		if member.Member == nil {
+			return nil
+		}
+		return member.Member.User
+	case models.ChatMemberTypeRestricted:
+		if member.Restricted == nil {
+			return nil
+		}
+		return member.Restricted.User
+	case models.ChatMemberTypeLeft:
+		if member.Left == nil {
+			return nil
+		}
+		return member.Left.User
+	case models.ChatMemberTypeBanned:
+		if member.Banned == nil {
+			return nil
+		}
+		return member.Banned.User
+	default:
+		return nil
+	}
 }
 
 func (a *App) handleGiftCode(ctx context.Context, chatID int64, userID int64, lang, value string) {
@@ -321,6 +547,46 @@ func (a *App) replaceWithPurchase(ctx context.Context, chatID int64, messageID i
 	a.logTelegram("EditMessageText(purchase)", chatID, messageID, value, paymentKeyboard(lang), err)
 }
 
+func (a *App) replacePaymentMethod(ctx context.Context, chatID int64, messageID int, lang, planSlug, caption string, admin bool) {
+	markup := paymentMethodKeyboard(lang, planSlug, admin)
+	videoFileID := strings.TrimSpace(a.cfg.PromoVideoFileID)
+	if videoFileID != "" {
+		_, err := a.bot.EditMessageMedia(ctx, &tgbot.EditMessageMediaParams{
+			ChatID:    chatID,
+			MessageID: messageID,
+			Media: &models.InputMediaVideo{
+				Media:   videoFileID,
+				Caption: caption,
+			},
+			ReplyMarkup: markup,
+		})
+		a.logTelegram("EditMessageMedia(payment_method)", chatID, messageID, caption, markup, err)
+		return
+	}
+
+	value := text.Message(lang, text.MessagePromoVideoMissing) + "\n\n" + caption
+	_, err := a.bot.EditMessageText(ctx, &tgbot.EditMessageTextParams{
+		ChatID:      chatID,
+		MessageID:   messageID,
+		Text:        value,
+		ReplyMarkup: markup,
+	})
+	a.logTelegram("EditMessageText(payment_method)", chatID, messageID, value, markup, err)
+}
+
+func (a *App) replaceText(ctx context.Context, chatID int64, messageID int, value string, markup models.ReplyMarkup) {
+	_, err := a.bot.EditMessageText(ctx, &tgbot.EditMessageTextParams{
+		ChatID:      chatID,
+		MessageID:   messageID,
+		Text:        value,
+		ReplyMarkup: markup,
+	})
+	a.logTelegram("EditMessageText", chatID, messageID, value, markup, err)
+	if err != nil && strings.Contains(strings.ToLower(err.Error()), "no text") {
+		a.sendText(ctx, chatID, value, markup)
+	}
+}
+
 func (a *App) sendText(ctx context.Context, chatID int64, value string, markup models.ReplyMarkup) {
 	_, err := a.bot.SendMessage(ctx, &tgbot.SendMessageParams{
 		ChatID:      chatID,
@@ -397,24 +663,20 @@ func (a *App) handlePlan(ctx context.Context, b *tgbot.Bot, update *models.Updat
 	user := &update.CallbackQuery.From
 	lang := a.langFor(ctx, user)
 	chatID := update.CallbackQuery.Message.Message.Chat.ID
+	messageID := update.CallbackQuery.Message.Message.ID
 	_ = a.setPendingTextKey(ctx, user.ID, "")
 	_ = a.setPendingVideoKey(ctx, user.ID, "")
-	plan, err := a.flow.Start(ctx, user.ID, strings.TrimPrefix(update.CallbackQuery.Data, "plan:"))
-	if err != nil {
-		if strings.Contains(err.Error(), "plan amount missing") {
-			a.sendText(ctx, chatID, text.Message(lang, text.MessagePlanAmountMissing), nil)
-		} else {
-			a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), nil)
-		}
+	slug := strings.TrimPrefix(update.CallbackQuery.Data, "plan:")
+	plan, ok := a.plans.Get(slug)
+	if !ok {
+		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), nil)
 	} else {
-		slug := strings.TrimPrefix(update.CallbackQuery.Data, "plan:")
-		a.replaceWithPurchase(ctx, chatID, update.CallbackQuery.Message.Message.ID, lang, slug, text.Message(lang, text.MessageSendReference, plan.AmountUSDC, giftStoreLinkForDisplay(a.planGiftStoreLink(slug))))
+		a.replacePaymentMethod(ctx, chatID, messageID, lang, slug, text.Message(lang, text.MessageChoosePaymentMethod, planLabel(lang, slug), emptyDash(plan.AmountUSDC), emptyDash(plan.AmountStars)), a.isAdmin(user))
 	}
 	_, answerErr := b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{
 		CallbackQueryID: update.CallbackQuery.ID,
-		Text:            "OK",
 	})
-	a.logCallbackAnswer("AnswerCallbackQuery", update.CallbackQuery.ID, "OK", answerErr)
+	a.logCallbackAnswer("AnswerCallbackQuery", update.CallbackQuery.ID, "", answerErr)
 }
 
 func (a *App) handlePaymentCallback(ctx context.Context, b *tgbot.Bot, update *models.Update) {
@@ -427,8 +689,36 @@ func (a *App) handlePaymentCallback(ctx context.Context, b *tgbot.Bot, update *m
 	lang := a.langFor(ctx, user)
 	chatID := update.CallbackQuery.Message.Message.Chat.ID
 
-	switch update.CallbackQuery.Data {
-	case "payment:send_code", "payment:start_code":
+	switch {
+	case strings.HasPrefix(update.CallbackQuery.Data, "payment:gift_card:"):
+		slug := strings.TrimPrefix(update.CallbackQuery.Data, "payment:gift_card:")
+		plan, err := a.flow.Start(ctx, user.ID, slug)
+		if err != nil {
+			if strings.Contains(err.Error(), "plan amount missing") {
+				a.sendText(ctx, chatID, text.Message(lang, text.MessagePlanAmountMissing), nil)
+			} else {
+				a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), nil)
+			}
+		} else {
+			a.replaceWithPurchase(ctx, chatID, update.CallbackQuery.Message.Message.ID, lang, slug, text.Message(lang, text.MessageSendReference, plan.AmountUSDC, giftStoreLinkForDisplay(a.planGiftStoreLink(slug))))
+		}
+	case strings.HasPrefix(update.CallbackQuery.Data, "payment:ton:"):
+		slug := strings.TrimPrefix(update.CallbackQuery.Data, "payment:ton:")
+		if !a.isAdmin(user) {
+			a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentMethodComingSoon), paymentMethodKeyboard(lang, slug, false))
+			break
+		}
+		a.startTONPayment(ctx, chatID, update.CallbackQuery.Message.Message.ID, user.ID, lang, slug)
+	case strings.HasPrefix(update.CallbackQuery.Data, "payment:stars:"):
+		slug := strings.TrimPrefix(update.CallbackQuery.Data, "payment:stars:")
+		a.startStarsPayment(ctx, chatID, user.ID, lang, slug, a.isAdmin(user))
+	case update.CallbackQuery.Data == "payment:ton_check":
+		if !a.isAdmin(user) {
+			a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentMethodComingSoon), backToMainMenuKeyboard(lang))
+			break
+		}
+		a.checkTONPayment(ctx, chatID, user.ID, lang)
+	case update.CallbackQuery.Data == "payment:send_code", update.CallbackQuery.Data == "payment:start_code":
 		attempt, err := a.flow.Attempt(ctx, user.ID)
 		if err != nil {
 			a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), nil)
@@ -444,7 +734,7 @@ func (a *App) handlePaymentCallback(ctx context.Context, b *tgbot.Bot, update *m
 		} else {
 			a.sendGiftCodeHelp(ctx, chatID, text.Message(lang, text.MessageSendGiftCodeDirect), backToMainMenuKeyboard(lang))
 		}
-	case "payment:skip_verification":
+	case update.CallbackQuery.Data == "payment:skip_verification":
 		attempt, err := a.flow.Attempt(ctx, user.ID)
 		if err != nil {
 			a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), nil)
@@ -466,6 +756,188 @@ func (a *App) handlePaymentCallback(ctx context.Context, b *tgbot.Bot, update *m
 		CallbackQueryID: update.CallbackQuery.ID,
 	})
 	a.logCallbackAnswer("AnswerCallbackQuery", update.CallbackQuery.ID, "", err)
+}
+
+func (a *App) startStarsPayment(ctx context.Context, chatID int64, userID int64, lang, slug string, admin bool) {
+	plan, ok := a.plans.Get(slug)
+	if !ok || strings.TrimSpace(plan.AmountStars) == "" {
+		a.sendText(ctx, chatID, text.Message(lang, text.MessageStarsPaymentMissingConfig), paymentMethodKeyboard(lang, slug, admin))
+		return
+	}
+	starsAmount, err := strconv.Atoi(strings.TrimSpace(plan.AmountStars))
+	if err != nil || starsAmount <= 0 {
+		a.sendText(ctx, chatID, text.Message(lang, text.MessageStarsPaymentMissingConfig), paymentMethodKeyboard(lang, slug, admin))
+		return
+	}
+	payload := fmt.Sprintf("stars:%d:%s:%d", userID, slug, time.Now().UTC().UnixNano())
+	if err := a.db.SaveStarsOrder(ctx, db.StarsOrder{
+		UserID:      userID,
+		PlanSlug:    slug,
+		AmountStars: starsAmount,
+		Payload:     payload,
+		Status:      "pending",
+	}); err != nil {
+		log.Printf("[PAYMENT] stars order_error user=%d plan=%s amount=%d error=%v", userID, slug, starsAmount, err)
+		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
+		return
+	}
+	_ = a.db.ClearPaymentAttempt(ctx, userID)
+	log.Printf("[PAYMENT] stars start user=%d plan=%s amount=%d payload=%s", userID, slug, starsAmount, payload)
+	_, err = a.bot.SendInvoice(ctx, &tgbot.SendInvoiceParams{
+		ChatID:        chatID,
+		Title:         text.Message(lang, text.MessageStarsInvoiceTitle, planLabel(lang, slug)),
+		Description:   text.Message(lang, text.MessageStarsInvoiceDescription),
+		Payload:       payload,
+		ProviderToken: "",
+		Currency:      "XTR",
+		Prices: []models.LabeledPrice{
+			{Label: planLabel(lang, slug), Amount: starsAmount},
+		},
+	})
+	a.logTelegram("SendInvoice(stars)", chatID, 0, payload, nil, err)
+	if err != nil {
+		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), paymentMethodKeyboard(lang, slug, admin))
+	}
+}
+
+func (a *App) handleStarsPreCheckout(ctx context.Context, b *tgbot.Bot, update *models.Update) {
+	query := update.PreCheckoutQuery
+	lang := a.langFor(ctx, query.From)
+	fail := func(reason string) {
+		log.Printf("[PAYMENT] stars precheckout_reject payload=%s reason=%s", query.InvoicePayload, reason)
+		_, err := b.AnswerPreCheckoutQuery(ctx, &tgbot.AnswerPreCheckoutQueryParams{
+			PreCheckoutQueryID: query.ID,
+			OK:                 false,
+			ErrorMessage:       text.Message(lang, text.MessageStarsPreCheckoutFailed),
+		})
+		a.logCallbackAnswer("AnswerPreCheckoutQuery", query.ID, text.Message(lang, text.MessageStarsPreCheckoutFailed), err)
+	}
+
+	order, err := a.db.StarsOrderByPayload(ctx, query.InvoicePayload)
+	if err != nil {
+		fail("order_not_found")
+		return
+	}
+	if order.Status != "pending" {
+		fail("order_not_pending")
+		return
+	}
+	if query.From == nil || order.UserID != query.From.ID {
+		fail("user_mismatch")
+		return
+	}
+	if query.Currency != "XTR" || order.AmountStars != query.TotalAmount {
+		fail("amount_mismatch")
+		return
+	}
+	log.Printf("[PAYMENT] stars precheckout_ok user=%d plan=%s amount=%d payload=%s", order.UserID, order.PlanSlug, order.AmountStars, order.Payload)
+	_, answerErr := b.AnswerPreCheckoutQuery(ctx, &tgbot.AnswerPreCheckoutQueryParams{
+		PreCheckoutQueryID: query.ID,
+		OK:                 true,
+	})
+	a.logCallbackAnswer("AnswerPreCheckoutQuery", query.ID, "", answerErr)
+}
+
+func (a *App) handleStarsSuccessfulPayment(ctx context.Context, update *models.Update) {
+	payment := update.Message.SuccessfulPayment
+	lang := a.langFor(ctx, update.Message.From)
+	chatID := update.Message.Chat.ID
+	order, err := a.db.StarsOrderByPayload(ctx, payment.InvoicePayload)
+	if err != nil || order.Status != "pending" {
+		log.Printf("[PAYMENT] stars success_unknown payload=%s error=%v", payment.InvoicePayload, err)
+		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
+		return
+	}
+	if payment.Currency != "XTR" || payment.TotalAmount != order.AmountStars {
+		log.Printf("[PAYMENT] stars success_mismatch user=%d plan=%s expected=%d got=%d currency=%s payload=%s", order.UserID, order.PlanSlug, order.AmountStars, payment.TotalAmount, payment.Currency, payment.InvoicePayload)
+		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
+		return
+	}
+	if err := a.db.MarkStarsOrderPaid(ctx, order.Payload, payment.TelegramPaymentChargeID); err != nil {
+		log.Printf("[PAYMENT] stars mark_paid_error user=%d plan=%s payload=%s error=%v", order.UserID, order.PlanSlug, order.Payload, err)
+		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
+		return
+	}
+	outcome, err := a.flow.ConfirmExternalPayment(ctx, order.UserID, order.PlanSlug, payment.TelegramPaymentChargeID, "XTR", strconv.Itoa(order.AmountStars), a.bot)
+	if err != nil {
+		if errors.Is(err, paymentflow.ErrInviteLink) {
+			a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, outcome.ExpiresAt.Format("2006-01-02")), backToMainMenuKeyboard(lang))
+			return
+		}
+		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
+		return
+	}
+	log.Printf("[PAYMENT] stars success user=%d plan=%s amount=%d charge_id=%s", order.UserID, order.PlanSlug, order.AmountStars, payment.TelegramPaymentChargeID)
+	a.sendText(ctx, chatID, text.Message(lang, text.MessageRedeemSuccess, outcome.InviteLink, outcome.ExpiresAt.Format("2006-01-02")), nil)
+}
+
+func (a *App) startTONPayment(ctx context.Context, chatID int64, messageID int, userID int64, lang, slug string) {
+	plan, ok := a.plans.Get(slug)
+	if !ok || strings.TrimSpace(plan.AmountTON) == "" || strings.TrimSpace(a.cfg.TONReceiveAddress) == "" {
+		a.replaceText(ctx, chatID, messageID, text.Message(lang, text.MessageTONPaymentMissingConfig), paymentMethodKeyboard(lang, slug, true))
+		return
+	}
+	comment, err := paymentflow.NewTONComment(userID)
+	if err != nil {
+		a.replaceText(ctx, chatID, messageID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
+		return
+	}
+	if _, err := paymentflow.TONToNano(plan.AmountTON); err != nil {
+		a.replaceText(ctx, chatID, messageID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
+		return
+	}
+	_ = a.db.ClearPaymentAttempt(ctx, userID)
+	if err := a.db.SaveTONOrder(ctx, db.TONOrder{
+		UserID:    userID,
+		PlanSlug:  slug,
+		AmountTON: plan.AmountTON,
+		Comment:   comment,
+		Status:    "pending",
+	}); err != nil {
+		a.replaceText(ctx, chatID, messageID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
+		return
+	}
+	log.Printf("[PAYMENT] ton start user=%d plan=%s amount=%s comment=%s", userID, slug, plan.AmountTON, comment)
+	walletURL := "https://t.me/wallet"
+	a.replaceText(ctx, chatID, messageID, text.Message(lang, text.MessageTONPaymentInstructions, planLabel(lang, slug), plan.AmountTON, a.cfg.TONReceiveAddress, comment), tonPaymentKeyboard(lang, walletURL))
+}
+
+func (a *App) checkTONPayment(ctx context.Context, chatID int64, userID int64, lang string) {
+	order, err := a.db.TONOrder(ctx, userID)
+	if err != nil || order.Status != "pending" {
+		a.sendText(ctx, chatID, text.Message(lang, text.MessageTONPaymentExpired), backToMainMenuKeyboard(lang))
+		return
+	}
+	createdAt := paymentflow.ParseRFC3339Time(order.CreatedAt)
+	if time.Since(createdAt) > 24*time.Hour {
+		a.sendText(ctx, chatID, text.Message(lang, text.MessageTONPaymentExpired), backToMainMenuKeyboard(lang))
+		return
+	}
+	payment, found, err := a.ton.FindPayment(ctx, a.cfg.TONReceiveAddress, order.AmountTON, order.Comment, createdAt.Add(-5*time.Minute))
+	if err != nil {
+		log.Printf("[PAYMENT] ton check_error user=%d plan=%s amount=%s comment=%s error=%v", userID, order.PlanSlug, order.AmountTON, order.Comment, err)
+		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), tonPaymentKeyboard(lang, ""))
+		return
+	}
+	if !found {
+		log.Printf("[PAYMENT] ton not_found user=%d plan=%s amount=%s comment=%s", userID, order.PlanSlug, order.AmountTON, order.Comment)
+		a.sendText(ctx, chatID, text.Message(lang, text.MessageTONPaymentNotFound), tonPaymentKeyboard(lang, ""))
+		return
+	}
+	if err := a.db.MarkTONOrderPaid(ctx, userID, payment.TxHash); err != nil {
+		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
+		return
+	}
+	outcome, err := a.flow.ConfirmExternalPayment(ctx, userID, order.PlanSlug, payment.TxHash, "TON", order.AmountTON, a.bot)
+	if err != nil {
+		if errors.Is(err, paymentflow.ErrInviteLink) {
+			a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, outcome.ExpiresAt.Format("2006-01-02")), backToMainMenuKeyboard(lang))
+			return
+		}
+		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
+		return
+	}
+	a.sendText(ctx, chatID, text.Message(lang, text.MessageRedeemSuccess, outcome.InviteLink, outcome.ExpiresAt.Format("2006-01-02")), nil)
 }
 
 func (a *App) sendKnownReferenceFailure(ctx context.Context, chatID int64, lang string, attempt db.PaymentAttempt) bool {
