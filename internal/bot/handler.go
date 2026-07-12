@@ -671,7 +671,7 @@ func (a *App) handlePlan(ctx context.Context, b *tgbot.Bot, update *models.Updat
 	if !ok {
 		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), nil)
 	} else {
-		a.replacePaymentMethod(ctx, chatID, messageID, lang, slug, text.Message(lang, text.MessageChoosePaymentMethod, planLabel(lang, slug), emptyDash(plan.AmountUSDC), emptyDash(plan.AmountStars)), a.isAdmin(user))
+		a.replacePaymentMethod(ctx, chatID, messageID, lang, slug, text.Message(lang, text.MessageChoosePaymentMethod, planLabel(lang, slug), emptyDash(plan.AmountUSDC), emptyDash(plan.AmountStars)), a.tonEnabledFor(user))
 	}
 	_, answerErr := b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{
 		CallbackQueryID: update.CallbackQuery.ID,
@@ -704,16 +704,16 @@ func (a *App) handlePaymentCallback(ctx context.Context, b *tgbot.Bot, update *m
 		}
 	case strings.HasPrefix(update.CallbackQuery.Data, "payment:ton:"):
 		slug := strings.TrimPrefix(update.CallbackQuery.Data, "payment:ton:")
-		if !a.isAdmin(user) {
+		if !a.tonEnabledFor(user) {
 			a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentMethodComingSoon), paymentMethodKeyboard(lang, slug, false))
 			break
 		}
 		a.startTONPayment(ctx, chatID, update.CallbackQuery.Message.Message.ID, user.ID, lang, slug)
 	case strings.HasPrefix(update.CallbackQuery.Data, "payment:stars:"):
 		slug := strings.TrimPrefix(update.CallbackQuery.Data, "payment:stars:")
-		a.startStarsPayment(ctx, chatID, user.ID, lang, slug, a.isAdmin(user))
+		a.startStarsPayment(ctx, chatID, user.ID, lang, slug, a.tonEnabledFor(user))
 	case update.CallbackQuery.Data == "payment:ton_check":
-		if !a.isAdmin(user) {
+		if !a.tonEnabledFor(user) {
 			a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentMethodComingSoon), backToMainMenuKeyboard(lang))
 			break
 		}

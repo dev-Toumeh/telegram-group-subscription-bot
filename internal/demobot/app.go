@@ -1,0 +1,311 @@
+package demobot
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	tgbot "github.com/go-telegram/bot"
+	"github.com/go-telegram/bot/models"
+	"github.com/joho/godotenv"
+
+	"wiki-subscription/internal/db"
+)
+
+type config struct {
+	Token        string
+	ChannelID    string
+	TemplatePath string
+	SessionsDir  string
+	SessionTTL   time.Duration
+	Plans        map[string]string
+}
+
+type session struct {
+	userID    int64
+	db        *db.DB
+	dbPath    string
+	createdAt time.Time
+	invite    string
+}
+
+type manager struct {
+	cfg      config
+	mu       sync.Mutex
+	sessions map[int64]*session
+}
+
+type App struct {
+	cfg      config
+	bot      *tgbot.Bot
+	sessions *manager
+}
+
+func NewApp(ctx context.Context) (*App, error) {
+	_ = godotenv.Load(".env.demo")
+	cfg, err := loadConfig()
+	if err != nil {
+		return nil, err
+	}
+	if err := ensureTemplate(ctx, cfg.TemplatePath); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(cfg.SessionsDir, 0o755); err != nil {
+		return nil, err
+	}
+
+	app := &App{cfg: cfg, sessions: &manager{cfg: cfg, sessions: map[int64]*session{}}}
+	app.bot, err = tgbot.New(cfg.Token,
+		tgbot.WithAllowedUpdates(tgbot.AllowedUpdates{"message", "callback_query"}),
+		tgbot.WithDefaultHandler(app.handleUpdate),
+		tgbot.WithCallbackQueryDataHandler("demo:", tgbot.MatchTypePrefix, app.handleCallback),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return app, nil
+}
+
+func (a *App) Run(ctx context.Context) error {
+	log.Printf("[DEMO] starting channel=%s session_ttl=%s", a.cfg.ChannelID, a.cfg.SessionTTL)
+	go a.cleanupLoop(ctx)
+	a.bot.Start(ctx)
+	return nil
+}
+
+func (a *App) handleUpdate(ctx context.Context, _ *tgbot.Bot, update *models.Update) {
+	if update.Message == nil || update.Message.From == nil {
+		return
+	}
+	if _, err := a.sessions.forUser(ctx, update.Message.From.ID); err != nil {
+		log.Printf("[DEMO] session_start_error user_id=%d error=%v", update.Message.From.ID, err)
+		a.send(update.Message.Chat.ID, "Demo session is unavailable. Please try again later.", nil)
+		return
+	}
+	if update.Message.Text == "/start" || update.Message.Text == "/user" {
+		a.sendWelcome(update.Message.Chat.ID)
+	}
+}
+
+func (a *App) handleCallback(ctx context.Context, b *tgbot.Bot, update *models.Update) {
+	if update.CallbackQuery == nil || update.CallbackQuery.Message.Message == nil {
+		return
+	}
+	user := update.CallbackQuery.From
+	chatID := update.CallbackQuery.Message.Message.Chat.ID
+	if _, err := a.sessions.forUser(ctx, user.ID); err != nil {
+		a.send(chatID, "Demo session is unavailable. Please try again later.", nil)
+		return
+	}
+
+	data := update.CallbackQuery.Data
+	switch {
+	case strings.HasPrefix(data, "demo:plan:"):
+		slug := strings.TrimPrefix(data, "demo:plan:")
+		if _, ok := a.cfg.Plans[slug]; !ok {
+			a.send(chatID, "This demo plan is unavailable.", nil)
+			break
+		}
+		a.send(chatID, "Choose a demo payment method. No real payment will be made.", paymentKeyboard(slug))
+	case strings.HasPrefix(data, "demo:gift:"):
+		slug := strings.TrimPrefix(data, "demo:gift:")
+		a.send(chatID, "Gift Card demo payment. No real code is checked and no request is sent to Binance.", confirmKeyboard("gift", slug))
+	case strings.HasPrefix(data, "demo:stars:"):
+		slug := strings.TrimPrefix(data, "demo:stars:")
+		a.send(chatID, "Telegram Stars demo payment. No real Stars invoice is created.", confirmKeyboard("stars", slug))
+	case strings.HasPrefix(data, "demo:confirm:"):
+		parts := strings.Split(strings.TrimPrefix(data, "demo:confirm:"), ":")
+		if len(parts) != 2 {
+			break
+		}
+		a.confirmDemoPayment(ctx, chatID, user.ID, parts[1], "demo_"+parts[0])
+	case data == "demo:menu":
+		a.sendWelcome(chatID)
+	}
+	_, _ = b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{CallbackQueryID: update.CallbackQuery.ID})
+}
+
+func (a *App) sendWelcome(chatID int64) {
+	a.send(chatID, fmt.Sprintf("This is a demo. Payments are simulated and your changes and channel access are deleted after %d minutes.", int(a.cfg.SessionTTL.Minutes())), planKeyboard(a.cfg.Plans))
+}
+
+func (a *App) confirmDemoPayment(ctx context.Context, chatID, userID int64, slug, method string) {
+	if _, ok := a.cfg.Plans[slug]; !ok {
+		a.send(chatID, "This demo plan is unavailable.", nil)
+		return
+	}
+	s, err := a.sessions.forUser(ctx, userID)
+	if err != nil {
+		a.send(chatID, "Demo session is unavailable. Please try again later.", nil)
+		return
+	}
+	if s.invite != "" {
+		a.send(chatID, "Your demo access is already active:\n"+s.invite, nil)
+		return
+	}
+	if err := s.db.CreatePayment(ctx, db.PaymentRecord{UserID: userID, PlanSlug: slug, ReferenceNo: "demo-" + strconv.FormatInt(time.Now().UnixNano(), 10), Token: method, Amount: a.cfg.Plans[slug]}); err != nil {
+		a.send(chatID, "Could not create the demo payment. Please try again.", nil)
+		return
+	}
+	if err := s.db.UpsertSubscription(ctx, userID, slug, s.createdAt, s.createdAt.Add(a.cfg.SessionTTL)); err != nil {
+		a.send(chatID, "Could not activate demo access. Please try again.", nil)
+		return
+	}
+	invite, err := a.createInvite(ctx, userID, s.createdAt.Add(a.cfg.SessionTTL))
+	if err != nil {
+		log.Printf("[DEMO] invite_create_error user_id=%d error=%v", userID, err)
+		a.send(chatID, "Demo payment confirmed, but the invite link could not be created. Please try again.", nil)
+		return
+	}
+	a.sessions.setInvite(userID, invite)
+	log.Printf("[DEMO] payment_confirmed user_id=%d plan=%s method=%s", userID, slug, method)
+	a.send(chatID, "Demo payment confirmed. Join the private demo channel now:\n"+invite, nil)
+}
+
+func (a *App) createInvite(ctx context.Context, userID int64, expiresAt time.Time) (string, error) {
+	invite, err := a.bot.CreateChatInviteLink(ctx, &tgbot.CreateChatInviteLinkParams{
+		ChatID:      a.cfg.ChannelID,
+		Name:        fmt.Sprintf("demo-%d", userID),
+		ExpireDate:  int(expiresAt.Unix()),
+		MemberLimit: 1,
+	})
+	if err != nil {
+		return "", err
+	}
+	return invite.InviteLink, nil
+}
+
+func (a *App) cleanupLoop(ctx context.Context) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			for _, s := range a.sessions.expired(time.Now().UTC()) {
+				a.closeSession(ctx, s)
+			}
+		}
+	}
+}
+
+func (a *App) closeSession(ctx context.Context, s *session) {
+	if s.invite != "" {
+		_, _ = a.bot.RevokeChatInviteLink(ctx, &tgbot.RevokeChatInviteLinkParams{ChatID: a.cfg.ChannelID, InviteLink: s.invite})
+		_, _ = a.bot.BanChatMember(ctx, &tgbot.BanChatMemberParams{ChatID: a.cfg.ChannelID, UserID: s.userID, RevokeMessages: false})
+		_, _ = a.bot.UnbanChatMember(ctx, &tgbot.UnbanChatMemberParams{ChatID: a.cfg.ChannelID, UserID: s.userID, OnlyIfBanned: true})
+	}
+	_ = s.db.MarkSubscriptionExpired(ctx, s.userID)
+	_ = s.db.Close()
+	_ = os.Remove(s.dbPath)
+	_ = os.Remove(s.dbPath + "-wal")
+	_ = os.Remove(s.dbPath + "-shm")
+	log.Printf("[DEMO] session_ended user_id=%d ended_at=%s", s.userID, time.Now().UTC().Format(time.RFC3339))
+}
+
+func (m *manager) forUser(ctx context.Context, userID int64) (*session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s := m.sessions[userID]; s != nil {
+		return s, nil
+	}
+	now := time.Now().UTC()
+	path := filepath.Join(m.cfg.SessionsDir, fmt.Sprintf("session-%d-%d.db", userID, now.UnixNano()))
+	data, err := os.ReadFile(m.cfg.TemplatePath)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return nil, err
+	}
+	database, err := db.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	s := &session{userID: userID, db: database, dbPath: path, createdAt: now}
+	m.sessions[userID] = s
+	log.Printf("[DEMO] session_started user_id=%d started_at=%s", userID, now.Format(time.RFC3339))
+	return s, nil
+}
+
+func (m *manager) setInvite(userID int64, invite string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s := m.sessions[userID]; s != nil {
+		s.invite = invite
+	}
+}
+
+func (m *manager) expired(now time.Time) []*session {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var result []*session
+	for userID, s := range m.sessions {
+		if !now.Before(s.createdAt.Add(m.cfg.SessionTTL)) {
+			delete(m.sessions, userID)
+			result = append(result, s)
+		}
+	}
+	return result
+}
+
+func ensureTemplate(ctx context.Context, path string) error {
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	database, err := db.Open(path)
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+	return database.SetDefaultLanguage(ctx, "en")
+}
+
+func loadConfig() (config, error) {
+	ttl, err := time.ParseDuration(strings.TrimSpace(os.Getenv("DEMO_SESSION_TTL")))
+	if err != nil || ttl <= 0 {
+		return config{}, fmt.Errorf("DEMO_SESSION_TTL must be a positive duration")
+	}
+	cfg := config{
+		Token: os.Getenv("BOT_TOKEN"), ChannelID: os.Getenv("DEMO_PRIVATE_CHANNEL_ID"),
+		TemplatePath: os.Getenv("DEMO_TEMPLATE_DB_PATH"), SessionsDir: os.Getenv("DEMO_SESSIONS_DIR"), SessionTTL: ttl,
+		Plans: map[string]string{"1m": defaultValue(os.Getenv("DEMO_PLAN_1M"), "10"), "3m": defaultValue(os.Getenv("DEMO_PLAN_3M"), "20"), "6m": defaultValue(os.Getenv("DEMO_PLAN_6M"), "30")},
+	}
+	if cfg.Token == "" || cfg.ChannelID == "" || cfg.TemplatePath == "" || cfg.SessionsDir == "" {
+		return config{}, fmt.Errorf("BOT_TOKEN, DEMO_PRIVATE_CHANNEL_ID, DEMO_TEMPLATE_DB_PATH and DEMO_SESSIONS_DIR are required")
+	}
+	return cfg, nil
+}
+
+func defaultValue(value, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return value
+}
+
+func (a *App) send(chatID int64, value string, markup models.ReplyMarkup) {
+	_, _ = a.bot.SendMessage(context.Background(), &tgbot.SendMessageParams{ChatID: chatID, Text: value, ReplyMarkup: markup})
+}
+
+func planKeyboard(plans map[string]string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{{{Text: "1 month demo", CallbackData: "demo:plan:1m"}}, {{Text: "3 months demo", CallbackData: "demo:plan:3m"}}, {{Text: "6 months demo", CallbackData: "demo:plan:6m"}}}}
+}
+
+func paymentKeyboard(slug string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{{{Text: "Pay with Gift Card (Demo)", CallbackData: "demo:gift:" + slug}}, {{Text: "Pay with Telegram Stars (Demo)", CallbackData: "demo:stars:" + slug}}, {{Text: "Main menu", CallbackData: "demo:menu"}}}}
+}
+
+func confirmKeyboard(method, slug string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
+		{{Text: "Confirm demo payment", CallbackData: "demo:confirm:" + method + ":" + slug}},
+		{{Text: "Main menu", CallbackData: "demo:menu"}},
+	}}
+}

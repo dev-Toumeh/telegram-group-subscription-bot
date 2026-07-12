@@ -2,7 +2,7 @@ root = "."
 tmp_dir = "tmp"
 
 [build]
-cmd = "go build -o ./tmp/wiki-subscription ."
+cmd = "/usr/local/go/bin/go build -o ./tmp/wiki-subscription ./cmd/bot"
 bin = "./tmp/wiki-subscription"
 full_bin = "./tmp/wiki-subscription"
 include_ext = ["go"]

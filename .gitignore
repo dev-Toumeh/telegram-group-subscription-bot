@@ -1,6 +1,10 @@
 .env
+.env.local
 *.log
 data/
+/bot
+/bot-demo
+demo/runtime/
 binance-gift-test/.env
 binance-gift-test/.codex
 binance-gift-test/venv/

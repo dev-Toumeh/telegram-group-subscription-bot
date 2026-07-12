@@ -52,6 +52,7 @@ type Config struct {
 	VerificationImageID string
 	GiftCodeImageID     string
 	DebugLog            bool
+	DevEnableTON        bool
 }
 
 type App struct {
@@ -66,7 +67,12 @@ type App struct {
 }
 
 func NewApp(ctx context.Context) (*App, error) {
-	_ = godotenv.Load()
+	return NewAppFromEnvFile(ctx, ".env.production")
+}
+
+// NewAppFromEnvFile starts the production runtime from its dedicated env file.
+func NewAppFromEnvFile(ctx context.Context, envFile string) (*App, error) {
+	_ = godotenv.Load(envFile)
 
 	cfg, err := loadConfig()
 	if err != nil {
@@ -259,6 +265,7 @@ func loadConfig() (Config, error) {
 		VerificationImageID: os.Getenv("VERIFICATION_CODE_IMAGE_FILE_ID"),
 		GiftCodeImageID:     os.Getenv("GIFT_CODE_IMAGE_FILE_ID"),
 		DebugLog:            parseBool(os.Getenv("DEBUG_LOG")),
+		DevEnableTON:        parseBool(os.Getenv("DEV_ENABLE_TON")),
 		AdminIDs:            parseAdminIDs(os.Getenv("ADMIN_IDS")),
 		AdminUsernames:      parseAdminUsernames(os.Getenv("ADMIN_USERNAMES")),
 	}
@@ -452,6 +459,10 @@ func (a *App) isAdmin(user *models.User) bool {
 	username := strings.ToLower(user.Username)
 	_, ok := a.cfg.AdminUsernames[username]
 	return ok
+}
+
+func (a *App) tonEnabledFor(user *models.User) bool {
+	return a.cfg.DevEnableTON && a.isAdmin(user)
 }
 
 func (a *App) pendingVideoKey(ctx context.Context, userID int64) (string, error) {

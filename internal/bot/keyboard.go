@@ -29,12 +29,12 @@ func adminKeyboard(lang string) models.ReplyMarkup {
 	}
 }
 
-func paymentMethodKeyboard(lang, planSlug string, admin bool) models.ReplyMarkup {
+func paymentMethodKeyboard(lang, planSlug string, enableTON bool) models.ReplyMarkup {
 	keyboard := [][]models.InlineKeyboardButton{
 		{{Text: text.Button(lang, text.ButtonPayGiftCard), CallbackData: "payment:gift_card:" + planSlug}},
 		{{Text: text.Button(lang, text.ButtonPayStars), CallbackData: "payment:stars:" + planSlug}},
 	}
-	if admin {
+	if enableTON {
 		keyboard = append(keyboard,
 			[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonPayTelegramWallet), CallbackData: "payment:ton:" + planSlug}},
 		)
