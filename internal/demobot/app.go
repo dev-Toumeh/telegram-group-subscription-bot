@@ -132,7 +132,9 @@ func (a *App) handleCallback(ctx context.Context, b *tgbot.Bot, update *models.U
 }
 
 func (a *App) sendWelcome(chatID int64) {
-	a.send(chatID, fmt.Sprintf("This is a demo. Payments are simulated and your changes and channel access are deleted after %d minutes.", int(a.cfg.SessionTTL.Minutes())), planKeyboard(a.cfg.Plans))
+	a.send(chatID, "This demo version lets creators test the subscription flow before using it with real customers.\n\nChoose a subscription plan, complete a simulated payment, receive a one-use link to the private demo channel, and test temporary access.", nil)
+	a.send(chatID, fmt.Sprintf("Your changes and demo-channel access will be deleted when this %d-minute session ends.", int(a.cfg.SessionTTL.Minutes())), nil)
+	a.send(chatID, "Choose a demo subscription plan:", planKeyboard(a.cfg.Plans))
 }
 
 func (a *App) confirmDemoPayment(ctx context.Context, chatID, userID int64, slug, method string) {
