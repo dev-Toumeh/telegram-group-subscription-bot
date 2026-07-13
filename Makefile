@@ -10,7 +10,7 @@ build-prod:
 	GOCACHE=$(GOCACHE) $(GO) build -o bot ./cmd/bot
 
 build-demo:
-	GOCACHE=$(GOCACHE) $(GO) build -o bot-demo ./cmd/demo
+	GOCACHE=$(GOCACHE) $(GO) build -o ../demo/bot-demo ./cmd/demo
 
 run-prod:
 	GOCACHE=$(GOCACHE) $(GO) run ./cmd/bot

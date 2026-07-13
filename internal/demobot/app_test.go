@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	normalbot "wiki-subscription/internal/bot"
 )
 
 func TestManagerCreatesIsolatedAndExpiredSessions(t *testing.T) {
@@ -14,7 +16,7 @@ func TestManagerCreatesIsolatedAndExpiredSessions(t *testing.T) {
 	if err := ensureTemplate(context.Background(), template); err != nil {
 		t.Fatal(err)
 	}
-	m := &manager{cfg: config{TemplatePath: template, SessionsDir: filepath.Join(root, "sessions"), SessionTTL: time.Minute}, sessions: map[int64]*session{}}
+	m := &manager{cfg: config{Token: "123456:test-token", ChannelID: "-1001", TemplatePath: template, SessionsDir: filepath.Join(root, "sessions"), SessionTTL: time.Minute, Plans: map[string]string{"1m": "10", "3m": "20", "6m": "30"}}, sessions: map[int64]*session{}, newRuntime: func(context.Context, normalbot.DemoRuntimeOptions) (*normalbot.App, error) { return nil, nil }}
 	if err := os.MkdirAll(m.cfg.SessionsDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -36,6 +38,9 @@ func TestManagerCreatesIsolatedAndExpiredSessions(t *testing.T) {
 		t.Fatalf("expired sessions = %d, want 2", len(expired))
 	}
 	for _, s := range expired {
+		if s.runtime != nil {
+			_ = s.runtime.CloseDemoRuntime()
+		}
 		_ = s.db.Close()
 		_ = os.Remove(s.dbPath)
 	}

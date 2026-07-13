@@ -688,6 +688,21 @@ func (a *App) handlePaymentCallback(ctx context.Context, b *tgbot.Bot, update *m
 	user := &update.CallbackQuery.From
 	lang := a.langFor(ctx, user)
 	chatID := update.CallbackQuery.Message.Message.Chat.ID
+	if a.cfg.DemoMode {
+		slug := ""
+		method := ""
+		switch {
+		case strings.HasPrefix(update.CallbackQuery.Data, "payment:gift_card:"):
+			slug, method = strings.TrimPrefix(update.CallbackQuery.Data, "payment:gift_card:"), "demo_gift_card"
+		case strings.HasPrefix(update.CallbackQuery.Data, "payment:stars:"):
+			slug, method = strings.TrimPrefix(update.CallbackQuery.Data, "payment:stars:"), "demo_stars"
+		}
+		if slug != "" {
+			a.confirmDemoPayment(ctx, chatID, user.ID, lang, slug, method)
+		}
+		_, _ = b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{CallbackQueryID: update.CallbackQuery.ID})
+		return
+	}
 
 	switch {
 	case strings.HasPrefix(update.CallbackQuery.Data, "payment:gift_card:"):
@@ -756,6 +771,33 @@ func (a *App) handlePaymentCallback(ctx context.Context, b *tgbot.Bot, update *m
 		CallbackQueryID: update.CallbackQuery.ID,
 	})
 	a.logCallbackAnswer("AnswerCallbackQuery", update.CallbackQuery.ID, "", err)
+}
+
+func (a *App) confirmDemoPayment(ctx context.Context, chatID, userID int64, lang, slug, method string) {
+	plan, ok := a.plans.Get(slug)
+	if !ok {
+		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
+		return
+	}
+	expiresAt := a.cfg.DemoExpiresAt
+	if expiresAt.IsZero() || !expiresAt.After(time.Now().UTC()) {
+		expiresAt = time.Now().UTC().Add(5 * time.Minute)
+	}
+	if err := a.db.CreatePayment(ctx, db.PaymentRecord{UserID: userID, PlanSlug: slug, ReferenceNo: fmt.Sprintf("demo-%d", time.Now().UnixNano()), Token: method, Amount: plan.AmountUSDC}); err != nil {
+		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), nil)
+		return
+	}
+	if err := a.db.UpsertSubscription(ctx, userID, slug, time.Now().UTC(), expiresAt); err != nil {
+		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), nil)
+		return
+	}
+	invite, err := a.bot.CreateChatInviteLink(ctx, &tgbot.CreateChatInviteLinkParams{ChatID: a.cfg.PrivateChannelID, Name: fmt.Sprintf("demo-%d", userID), ExpireDate: int(expiresAt.Unix()), MemberLimit: 1})
+	if err != nil {
+		a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, expiresAt.Format("2006-01-02")), nil)
+		return
+	}
+	a.demoInvite = invite.InviteLink
+	a.sendText(ctx, chatID, text.Message(lang, text.MessageRedeemSuccess, invite.InviteLink, expiresAt.Format("2006-01-02")), nil)
 }
 
 func (a *App) startStarsPayment(ctx context.Context, chatID int64, userID int64, lang, slug string, admin bool) {

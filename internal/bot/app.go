@@ -52,17 +52,30 @@ type Config struct {
 	GiftCodeImageID     string
 	DebugLog            bool
 	DevEnableTON        bool
+	DemoMode            bool
+	DemoExpiresAt       time.Time
+}
+
+type DemoRuntimeOptions struct {
+	BotToken       string
+	ChannelID      string
+	DatabasePath   string
+	SessionExpires time.Time
+	Plan1M         string
+	Plan3M         string
+	Plan6M         string
 }
 
 type App struct {
-	cfg       Config
-	db        *db.DB
-	bot       *tgbot.Bot
-	analytics *analytics.Service
-	payment   *payment.LinkService
-	flow      *payment.FlowService
-	plans     *subscription.Catalog
-	ton       *payment.TONClient
+	cfg        Config
+	db         *db.DB
+	bot        *tgbot.Bot
+	analytics  *analytics.Service
+	payment    *payment.LinkService
+	flow       *payment.FlowService
+	plans      *subscription.Catalog
+	ton        *payment.TONClient
+	demoInvite string
 }
 
 func NewApp(ctx context.Context) (*App, error) {
@@ -134,6 +147,71 @@ func NewAppFromEnvFile(ctx context.Context, envFile string) (*App, error) {
 	}
 
 	return app, nil
+}
+
+// NewDemoRuntime uses the normal handlers with an isolated session database.
+func NewDemoRuntime(ctx context.Context, options DemoRuntimeOptions) (*App, error) {
+	cfg := Config{
+		Token: options.BotToken, PrivateChannelID: options.ChannelID, DatabasePath: options.DatabasePath,
+		DefaultLanguage: "en", Plan1MUSDC: options.Plan1M, Plan3MUSDC: options.Plan3M, Plan6MUSDC: options.Plan6M,
+		Plan1MStars: options.Plan1M, Plan3MStars: options.Plan3M, Plan6MStars: options.Plan6M,
+		DemoMode: true, DemoExpiresAt: options.SessionExpires, PlanGiftStoreLinks: map[string]string{}, PlanPurchaseVideos: map[string]string{},
+	}
+	database, err := db.Open(cfg.DatabasePath)
+	if err != nil {
+		return nil, err
+	}
+	if err := database.SetDefaultLanguage(ctx, cfg.DefaultLanguage); err != nil {
+		_ = database.Close()
+		return nil, err
+	}
+	if err := loadRuntimeSettings(ctx, database, &cfg); err != nil {
+		_ = database.Close()
+		return nil, err
+	}
+	if err := payment.SeedBlockedCodes(ctx, database); err != nil {
+		_ = database.Close()
+		return nil, err
+	}
+	api, err := tgbot.New(cfg.Token)
+	if err != nil {
+		_ = database.Close()
+		return nil, err
+	}
+	plans := subscription.NewCatalogWithPayments(cfg.Plan1MUSDC, cfg.Plan3MUSDC, cfg.Plan6MUSDC, "", "", "", cfg.Plan1MStars, cfg.Plan3MStars, cfg.Plan6MStars)
+	binance := payment.NewBinanceClient("", "", false)
+	return &App{cfg: cfg, db: database, bot: api, analytics: analytics.NewService(database), payment: payment.NewLinkService(cfg.PrivateChannelID), ton: payment.NewTONClient("", ""), plans: plans, flow: payment.NewFlowService(database, binance, payment.NewLinkService(cfg.PrivateChannelID), plans)}, nil
+}
+
+func (a *App) HandleDemoUpdate(ctx context.Context, update *models.Update) {
+	if update.Message != nil {
+		a.handleMessage(ctx, a.bot, update)
+		return
+	}
+	if update.CallbackQuery == nil {
+		return
+	}
+	switch {
+	case strings.HasPrefix(update.CallbackQuery.Data, "plan:"):
+		a.handlePlan(ctx, a.bot, update)
+	case strings.HasPrefix(update.CallbackQuery.Data, "admin:"):
+		a.handleAdminCallback(ctx, a.bot, update)
+	case strings.HasPrefix(update.CallbackQuery.Data, "menu:"):
+		a.handleMenuCallback(ctx, a.bot, update)
+	case strings.HasPrefix(update.CallbackQuery.Data, "payment:"):
+		a.handlePaymentCallback(ctx, a.bot, update)
+	}
+}
+
+func (a *App) CloseDemoRuntime() error { return a.db.Close() }
+
+func (a *App) ExpireDemoAccess(ctx context.Context, userID int64) {
+	if a.demoInvite != "" {
+		_, _ = a.bot.RevokeChatInviteLink(ctx, &tgbot.RevokeChatInviteLinkParams{ChatID: a.cfg.PrivateChannelID, InviteLink: a.demoInvite})
+	}
+	_, _ = a.bot.BanChatMember(ctx, &tgbot.BanChatMemberParams{ChatID: a.cfg.PrivateChannelID, UserID: userID, RevokeMessages: false})
+	_, _ = a.bot.UnbanChatMember(ctx, &tgbot.UnbanChatMemberParams{ChatID: a.cfg.PrivateChannelID, UserID: userID, OnlyIfBanned: true})
+	_ = a.db.MarkSubscriptionExpired(ctx, userID)
 }
 
 func (a *App) Run(ctx context.Context) error {
@@ -441,6 +519,9 @@ func (a *App) langFor(ctx context.Context, user *models.User) string {
 }
 
 func (a *App) isAdmin(user *models.User) bool {
+	if a.cfg.DemoMode {
+		return user != nil
+	}
 	return user != nil && user.ID == a.cfg.OwnerID
 }
 

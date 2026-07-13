@@ -15,6 +15,7 @@ import (
 	"github.com/go-telegram/bot/models"
 	"github.com/joho/godotenv"
 
+	normalbot "wiki-subscription/internal/bot"
 	"wiki-subscription/internal/db"
 )
 
@@ -33,12 +34,14 @@ type session struct {
 	dbPath    string
 	createdAt time.Time
 	invite    string
+	runtime   *normalbot.App
 }
 
 type manager struct {
-	cfg      config
-	mu       sync.Mutex
-	sessions map[int64]*session
+	cfg        config
+	mu         sync.Mutex
+	sessions   map[int64]*session
+	newRuntime func(context.Context, normalbot.DemoRuntimeOptions) (*normalbot.App, error)
 }
 
 type App struct {
@@ -83,14 +86,17 @@ func (a *App) handleUpdate(ctx context.Context, _ *tgbot.Bot, update *models.Upd
 	if update.Message == nil || update.Message.From == nil {
 		return
 	}
-	if _, err := a.sessions.forUser(ctx, update.Message.From.ID); err != nil {
+	s, err := a.sessions.forUser(ctx, update.Message.From.ID)
+	if err != nil {
 		log.Printf("[DEMO] session_start_error user_id=%d error=%v", update.Message.From.ID, err)
 		a.send(update.Message.Chat.ID, "Demo session is unavailable. Please try again later.", nil)
 		return
 	}
-	if update.Message.Text == "/start" || update.Message.Text == "/user" {
-		a.sendWelcome(update.Message.Chat.ID)
+	if update.Message.Text == "/start" {
+		a.send(update.Message.Chat.ID, "This demo version lets creators test the subscription flow before using it with real customers.\n\nChoose a subscription plan, complete a simulated payment, receive a one-use link to the private demo channel, and test temporary access.", nil)
+		a.send(update.Message.Chat.ID, fmt.Sprintf("Your changes and demo-channel access will be deleted when this %d-minute session ends.", int(a.cfg.SessionTTL.Minutes())), nil)
 	}
+	s.runtime.HandleDemoUpdate(ctx, update)
 }
 
 func (a *App) handleCallback(ctx context.Context, b *tgbot.Bot, update *models.Update) {
@@ -99,11 +105,16 @@ func (a *App) handleCallback(ctx context.Context, b *tgbot.Bot, update *models.U
 	}
 	user := update.CallbackQuery.From
 	chatID := update.CallbackQuery.Message.Message.Chat.ID
-	if _, err := a.sessions.forUser(ctx, user.ID); err != nil {
+	s, err := a.sessions.forUser(ctx, user.ID)
+	if err != nil {
 		a.send(chatID, "Demo session is unavailable. Please try again later.", nil)
 		return
 	}
 
+	if s.runtime != nil {
+		s.runtime.HandleDemoUpdate(ctx, update)
+		return
+	}
 	data := update.CallbackQuery.Data
 	switch {
 	case strings.HasPrefix(data, "demo:plan:"):
@@ -127,6 +138,12 @@ func (a *App) handleCallback(ctx context.Context, b *tgbot.Bot, update *models.U
 		a.confirmDemoPayment(ctx, chatID, user.ID, parts[1], "demo_"+parts[0])
 	case data == "demo:menu":
 		a.sendWelcome(chatID)
+	case data == "demo:admin:plans":
+		a.send(chatID, fmt.Sprintf("Demo subscription options\n\n1 month: %s\n3 months: %s\n6 months: %s\n\nThese values and changes are temporary for this demo session.", a.cfg.Plans["1m"], a.cfg.Plans["3m"], a.cfg.Plans["6m"]), adminBackKeyboard())
+	case data == "demo:admin:customer":
+		a.sendWelcome(chatID)
+	case data == "demo:admin:menu":
+		a.sendAdminDashboard(chatID)
 	}
 	_, _ = b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{CallbackQueryID: update.CallbackQuery.ID})
 }
@@ -135,6 +152,10 @@ func (a *App) sendWelcome(chatID int64) {
 	a.send(chatID, "This demo version lets creators test the subscription flow before using it with real customers.\n\nChoose a subscription plan, complete a simulated payment, receive a one-use link to the private demo channel, and test temporary access.", nil)
 	a.send(chatID, fmt.Sprintf("Your changes and demo-channel access will be deleted when this %d-minute session ends.", int(a.cfg.SessionTTL.Minutes())), nil)
 	a.send(chatID, "Choose a demo subscription plan:", planKeyboard(a.cfg.Plans))
+}
+
+func (a *App) sendAdminDashboard(chatID int64) {
+	a.send(chatID, "Demo Admin Dashboard\n\nAll demo users can open this dashboard. Changes and demo access are deleted when the session ends.", adminKeyboard())
 }
 
 func (a *App) confirmDemoPayment(ctx context.Context, chatID, userID int64, slug, method string) {
@@ -199,12 +220,17 @@ func (a *App) cleanupLoop(ctx context.Context) {
 }
 
 func (a *App) closeSession(ctx context.Context, s *session) {
+	if s.runtime != nil {
+		s.runtime.ExpireDemoAccess(ctx, s.userID)
+	}
 	if s.invite != "" {
 		_, _ = a.bot.RevokeChatInviteLink(ctx, &tgbot.RevokeChatInviteLinkParams{ChatID: a.cfg.ChannelID, InviteLink: s.invite})
 		_, _ = a.bot.BanChatMember(ctx, &tgbot.BanChatMemberParams{ChatID: a.cfg.ChannelID, UserID: s.userID, RevokeMessages: false})
 		_, _ = a.bot.UnbanChatMember(ctx, &tgbot.UnbanChatMemberParams{ChatID: a.cfg.ChannelID, UserID: s.userID, OnlyIfBanned: true})
 	}
-	_ = s.db.MarkSubscriptionExpired(ctx, s.userID)
+	if s.runtime != nil {
+		_ = s.runtime.CloseDemoRuntime()
+	}
 	_ = s.db.Close()
 	_ = os.Remove(s.dbPath)
 	_ = os.Remove(s.dbPath + "-wal")
@@ -231,7 +257,16 @@ func (m *manager) forUser(ctx context.Context, userID int64) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &session{userID: userID, db: database, dbPath: path, createdAt: now}
+	createRuntime := m.newRuntime
+	if createRuntime == nil {
+		createRuntime = normalbot.NewDemoRuntime
+	}
+	runtime, err := createRuntime(ctx, normalbot.DemoRuntimeOptions{BotToken: m.cfg.Token, ChannelID: m.cfg.ChannelID, DatabasePath: path, SessionExpires: now.Add(m.cfg.SessionTTL), Plan1M: m.cfg.Plans["1m"], Plan3M: m.cfg.Plans["3m"], Plan6M: m.cfg.Plans["6m"]})
+	if err != nil {
+		_ = database.Close()
+		return nil, err
+	}
+	s := &session{userID: userID, db: database, dbPath: path, createdAt: now, runtime: runtime}
 	m.sessions[userID] = s
 	log.Printf("[DEMO] session_started user_id=%d started_at=%s", userID, now.Format(time.RFC3339))
 	return s, nil
@@ -309,5 +344,18 @@ func confirmKeyboard(method, slug string) models.ReplyMarkup {
 	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
 		{{Text: "Confirm demo payment", CallbackData: "demo:confirm:" + method + ":" + slug}},
 		{{Text: "Main menu", CallbackData: "demo:menu"}},
+	}}
+}
+
+func adminKeyboard() models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
+		{{Text: "Subscription options", CallbackData: "demo:admin:plans"}},
+		{{Text: "Test customer flow", CallbackData: "demo:admin:customer"}},
+	}}
+}
+
+func adminBackKeyboard() models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
+		{{Text: "Back to Admin Dashboard", CallbackData: "demo:admin:menu"}},
 	}}
 }
