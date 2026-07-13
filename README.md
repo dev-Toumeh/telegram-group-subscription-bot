@@ -1,6 +1,7 @@
 # Telegram Subscription Bot
 
-Production and demo are separate binaries and databases.
+Production and demo are separate binaries and databases. Copy the matching
+`.env.*.example` file to `.env.production` or `.env.demo`, then set its values.
 
 ## Build
 

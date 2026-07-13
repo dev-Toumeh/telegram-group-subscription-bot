@@ -1,10 +1,15 @@
 .env
-.env.local
+.env.*
+!.env.*.example
 *.log
 data/
+*.db
+*.db-shm
+*.db-wal
 /bot
 /bot-demo
 demo/runtime/
+/sessions/
 binance-gift-test/.env
 binance-gift-test/.codex
 binance-gift-test/venv/
