@@ -1,12 +1,12 @@
-root = "."
+root = ".."
 tmp_dir = "tmp"
+env_files = [".env"]
 
 [build]
-cmd = "go build -o ./tmp/wiki-subscription ."
-bin = "./tmp/wiki-subscription"
-full_bin = "./tmp/wiki-subscription"
+cmd = "go build -o ./tmp/bot ../cmd/bot"
+entrypoint = ["sh", "-c", "cd .. && exec ./devtools/tmp/bot"]
 include_ext = ["go"]
-exclude_dir = ["tmp", "data", "binance-gift-test"]
+exclude_dir = ["tmp", "devtools/tmp", "data", "binance-gift-test"]
 exclude_file = []
 exclude_regex = []
 exclude_unchanged = false

@@ -26,8 +26,7 @@ import (
 type Config struct {
 	Token               string
 	PrivateChannelID    string
-	AdminIDs            map[int64]struct{}
-	AdminUsernames      map[string]struct{}
+	OwnerID             int64
 	DefaultLanguage     string
 	DatabasePath        string
 	BinanceAPIKey       string
@@ -167,7 +166,7 @@ func (a *App) cleanupExpiredSubscriptions(ctx context.Context) {
 	}
 
 	for _, subscription := range subscriptions {
-		if _, ok := a.cfg.AdminIDs[subscription.UserID]; ok {
+		if subscription.UserID == a.cfg.OwnerID {
 			log.Printf("[SUBSCRIPTION] expiry_cleanup_skip_admin user=%d plan=%s expires=%s", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt)
 			continue
 		}
@@ -224,9 +223,15 @@ func (a *App) cleanupExpiredSubscriptions(ctx context.Context) {
 }
 
 func loadConfig() (Config, error) {
+	ownerID, err := parseOwnerID(os.Getenv("OWNER_ID"))
+	if err != nil {
+		return Config{}, err
+	}
+
 	cfg := Config{
 		Token:             os.Getenv("BOT_TOKEN"),
 		PrivateChannelID:  os.Getenv("PRIVATE_CHANNEL_ID"),
+		OwnerID:           ownerID,
 		DefaultLanguage:   strings.ToLower(defaultString(os.Getenv("DEFAULT_LANGUAGE"), "ar")),
 		DatabasePath:      defaultString(os.Getenv("DATABASE_PATH"), "./data/bot.db"),
 		BinanceAPIKey:     os.Getenv("BINANCE_API_KEY"),
@@ -259,8 +264,6 @@ func loadConfig() (Config, error) {
 		VerificationImageID: os.Getenv("VERIFICATION_CODE_IMAGE_FILE_ID"),
 		GiftCodeImageID:     os.Getenv("GIFT_CODE_IMAGE_FILE_ID"),
 		DebugLog:            parseBool(os.Getenv("DEBUG_LOG")),
-		AdminIDs:            parseAdminIDs(os.Getenv("ADMIN_IDS")),
-		AdminUsernames:      parseAdminUsernames(os.Getenv("ADMIN_USERNAMES")),
 	}
 
 	if cfg.Token == "" {
@@ -324,30 +327,12 @@ func loadRuntimeSettings(ctx context.Context, database *db.DB, cfg *Config) erro
 	return nil
 }
 
-func parseAdminIDs(raw string) map[int64]struct{} {
-	result := map[int64]struct{}{}
-	for _, part := range strings.Split(raw, ",") {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-		id, err := strconv.ParseInt(part, 10, 64)
-		if err == nil {
-			result[id] = struct{}{}
-		}
+func parseOwnerID(raw string) (int64, error) {
+	id, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || id <= 0 {
+		return 0, fmt.Errorf("OWNER_ID must be a positive Telegram user ID")
 	}
-	return result
-}
-
-func parseAdminUsernames(raw string) map[string]struct{} {
-	result := map[string]struct{}{}
-	for _, part := range strings.Split(raw, ",") {
-		part = strings.TrimSpace(strings.TrimPrefix(strings.ToLower(part), "@"))
-		if part != "" {
-			result[part] = struct{}{}
-		}
-	}
-	return result
+	return id, nil
 }
 
 func defaultString(value, fallback string) string {
@@ -443,15 +428,7 @@ func (a *App) langFor(ctx context.Context, user *models.User) string {
 }
 
 func (a *App) isAdmin(user *models.User) bool {
-	if user == nil {
-		return false
-	}
-	if _, ok := a.cfg.AdminIDs[user.ID]; ok {
-		return true
-	}
-	username := strings.ToLower(user.Username)
-	_, ok := a.cfg.AdminUsernames[username]
-	return ok
+	return user != nil && user.ID == a.cfg.OwnerID
 }
 
 func (a *App) pendingVideoKey(ctx context.Context, userID int64) (string, error) {
