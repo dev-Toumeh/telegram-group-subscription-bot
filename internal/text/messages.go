@@ -1,5 +1,7 @@
 package text
 
+const menuDivider = "\n-----------------------------------------------------------------------\n"
+
 const (
 	MessageWelcome                   Key = "message_welcome"
 	MessagePromoDescription          Key = "message_promo_description"
@@ -84,8 +86,8 @@ const (
 
 var messages = map[Key]map[Lang]string{
 	MessageWelcome: {
-		AR: "أهلاً بك. اختر الخطة المناسبة لك.",
-		EN: "Welcome. Choose the subscription plan that fits you.",
+		AR: "أهلاً بك" + menuDivider + "اختر الخطة المناسبة لك.",
+		EN: "Welcome" + menuDivider + "Choose the subscription plan that fits you.",
 	},
 	MessagePromoDescription: {
 		AR: "احصل على وصول كامل إلى أرشيف ضخم يضم مئات الصور والفيديوهات الحصرية والنادرة لأقدام مشاهير العرب، بحر من المحتوى المميز والحصري، لقطات وصور يصعب العثور عليها في أي مكان آخر.",
@@ -104,8 +106,8 @@ var messages = map[Key]map[Lang]string{
 		EN: "This section is for admins only.",
 	},
 	MessageAdminMenu: {
-		AR: "لوحة الإدارة",
-		EN: "Admin panel",
+		AR: "لوحة الإدارة" + menuDivider + "اختر ما تريد إدارته.",
+		EN: "Admin panel" + menuDivider + "Choose what you want to manage.",
 	},
 	MessageOverviewPlaceholder: {
 		AR: "سيتم ربط نظرة الاشتراكات هنا بعد إضافة نظام الاشتراكات.",
@@ -120,16 +122,16 @@ var messages = map[Key]map[Lang]string{
 		EN: "Purchases will be connected here after payment is added.",
 	},
 	MessageVideosPlaceholder: {
-		AR: "إدارة الفيديوهات ستكون هنا. حالياً يتم استخدام القيم من ملف البيئة.",
-		EN: "Video management will live here. For now, values are read from the environment file.",
+		AR: "إدارة الفيديوهات" + menuDivider + "اختر الفيديو الذي تريد تحديثه.",
+		EN: "Video management" + menuDivider + "Choose the video you want to update.",
 	},
 	MessageSubscriptionOptions: {
-		AR: "اختر الخطة التي تريد تعديل خياراتها.",
-		EN: "Choose the plan you want to update.",
+		AR: "خيارات الاشتراك" + menuDivider + "اختر الخطة التي تريد تعديل خياراتها.",
+		EN: "Subscription options" + menuDivider + "Choose the plan you want to update.",
 	},
 	MessagePlanSubscriptionOptions: {
-		AR: "خيارات %s\n\nالسعر: %s USDC\nفيديو الشراء: %s\nرابط متجر الهدية:\n%s",
-		EN: "%s options\n\nPrice: %s USDC\nPurchase video: %s\nGift store link:\n%s",
+		AR: "خيارات %s" + menuDivider + "السعر: %s USDC\nفيديو الشراء: %s\nرابط متجر الهدية:\n%s",
+		EN: "%s options" + menuDivider + "Price: %s USDC\nPurchase video: %s\nGift store link:\n%s",
 	},
 	MessageManualLinksTitle: {
 		AR: "اختر مدة الاشتراك لإنشاء رابط بيع يدوي. الرابط صالح لأول مستخدم يدخل منه فقط.",
@@ -144,16 +146,16 @@ var messages = map[Key]map[Lang]string{
 		EN: "Could not create the manual sale link. Try again.",
 	},
 	MessageLanguagesTitle: {
-		AR: "اختر اللغة الافتراضية.",
-		EN: "Choose the default language.",
+		AR: "اللغات" + menuDivider + "اختر اللغة الافتراضية.",
+		EN: "Languages" + menuDivider + "Choose the default language.",
 	},
 	MessageSettingsTitle: {
-		AR: "الإعدادات",
-		EN: "Settings",
+		AR: "الإعدادات" + menuDivider + "اختر ما تريد تحديثه.",
+		EN: "Settings" + menuDivider + "Choose what you want to update.",
 	},
 	MessageGuidedImagesTitle: {
-		AR: "اختر الصورة الإرشادية التي تريد تحديثها.",
-		EN: "Choose the guided image you want to update.",
+		AR: "الصور الإرشادية" + menuDivider + "اختر الصورة الإرشادية التي تريد تحديثها.",
+		EN: "Guided images" + menuDivider + "Choose the guided image you want to update.",
 	},
 	MessageLanguageUpdatedAR: {
 		AR: "تم ضبط اللغة الافتراضية على العربية.",
@@ -164,8 +166,8 @@ var messages = map[Key]map[Lang]string{
 		EN: "Default language was set to English.",
 	},
 	MessageVisitsTitle: {
-		AR: "إحصائيات الزيارات\nإجمالي /start: %d\nعدد المستخدمين الفريدين: %d",
-		EN: "Visits analytics\nTotal /start: %d\nUnique users: %d",
+		AR: "إحصائيات الزيارات" + menuDivider + "إجمالي /start: %d\nعدد المستخدمين الفريدين: %d",
+		EN: "Visits analytics" + menuDivider + "Total /start: %d\nUnique users: %d",
 	},
 	MessagePromoVideoMissing: {
 		AR: "لم يتم ضبط الفيديو الترويجي بعد. هذه رسالة تجريبية مكانه.",
@@ -328,16 +330,16 @@ var messages = map[Key]map[Lang]string{
 		EN: "A payment error occurred. Please try again later.",
 	},
 	MessageStatusOverview: {
-		AR: "الاشتراكات النشطة: %d\nالاشتراكات المنتهية: %d",
-		EN: "Active subscriptions: %d\nExpired subscriptions: %d",
+		AR: "نظرة عامة على الاشتراكات" + menuDivider + "الاشتراكات النشطة: %d\nالاشتراكات المنتهية: %d",
+		EN: "Subscription overview" + menuDivider + "Active subscriptions: %d\nExpired subscriptions: %d",
 	},
 	MessageRevenueOverview: {
-		AR: "إجمالي الإيرادات: %s USDC\nعدد المدفوعات الناجحة: %d",
-		EN: "Total revenue: %s USDC\nSuccessful payments: %d",
+		AR: "الإيرادات" + menuDivider + "إجمالي الإيرادات: %s USDC\nعدد المدفوعات الناجحة: %d",
+		EN: "Revenue" + menuDivider + "Total revenue: %s USDC\nSuccessful payments: %d",
 	},
 	MessagePurchasesOverview: {
-		AR: "آخر عمليات الشراء:\n%s",
-		EN: "Recent purchases:\n%s",
+		AR: "آخر عمليات الشراء" + menuDivider + "%s",
+		EN: "Recent purchases" + menuDivider + "%s",
 	},
 	MessagePromptSendCode: {
 		AR: "✅ تم التحقق من كود التحقق بنجاح.\n\nالعملة: %s\nالمبلغ: %s دولار\n\nيرجى إرسال كود الهدية المرتبط بهذه البطاقة الآن.\n\nكود الهدية يتكوّن من 16 خانة من الأحرف والأرقام.\nمثال:\nA1B2C3D4E5F6G7H8",
@@ -360,8 +362,8 @@ var messages = map[Key]map[Lang]string{
 		EN: "It looks like you sent the gift code, not the verification code.\n\nWe ask for the verification code first because it helps us confirm the card validity, currency, and amount before you send the real gift code.\n\nPlease send the 16-digit verification code if it is available.\nExample:\n1234567890123456\n\nThe verification code is optional. If you do not have it, press the button to move to sending the gift code.",
 	},
 	MessageChoosePaymentMethod: {
-		AR: "اختر طريقة الدفع لخطة %s.\n\nالسعر ببطاقة الهدية: %s USDC\nالسعر بنجوم تيليجرام: %s Stars",
-		EN: "Choose a payment method for %s.\n\nGift card price: %s USDC\nTelegram Stars price: %s Stars",
+		AR: "خطة %s" + menuDivider + "اختر طريقة الدفع.\n\nالسعر ببطاقة الهدية: %s USDC\nالسعر بنجوم تيليجرام: %s Stars",
+		EN: "%s subscription" + menuDivider + "Choose a payment method.\n\nGift card price: %s USDC\nTelegram Stars price: %s Stars",
 	},
 	MessageTONPaymentInstructions: {
 		AR: "💎 الدفع بمحفظة تيليجرام\n\nالخطة: %s\nالمبلغ: %s TON\n\nأرسل المبلغ إلى العنوان:\n%s\n\nتعليق الدفع:\n%s\n\nبعد إتمام الدفع اضغط زر التحقق من الدفع.",
