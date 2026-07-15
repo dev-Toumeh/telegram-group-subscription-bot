@@ -49,7 +49,7 @@ func TestCodePromptKeyboardHasSkipVerificationAndMainMenu(t *testing.T) {
 	}
 }
 
-func TestAdminKeyboardHasSeparateMainOptionsWithoutVideos(t *testing.T) {
+func TestAdminKeyboardHasPromotionalVideoOption(t *testing.T) {
 	keyboard := asInlineKeyboard(t, adminKeyboard("en"))
 
 	want := []string{
@@ -58,6 +58,7 @@ func TestAdminKeyboardHasSeparateMainOptionsWithoutVideos(t *testing.T) {
 		"admin:purchases",
 		"admin:visits",
 		"admin:subscription_options",
+		"admin:landing_page",
 		"admin:settings",
 	}
 	if len(keyboard.InlineKeyboard) != len(want) {
@@ -124,13 +125,11 @@ func TestTONPaymentKeyboardHasURLCheckAndMainMenu(t *testing.T) {
 	}
 }
 
-func TestSettingsKeyboardHasLanguagesGuidedImagesAndAdminMenu(t *testing.T) {
+func TestSettingsKeyboardHasLanguagesAndAdminMenu(t *testing.T) {
 	keyboard := asInlineKeyboard(t, settingsKeyboard("ar"))
 
 	want := []string{
 		"admin:settings:languages",
-		"admin:settings:guided_images",
-		"admin:videos",
 		"admin:menu",
 	}
 	if len(keyboard.InlineKeyboard) != len(want) {
@@ -162,12 +161,11 @@ func TestGuidedImagesKeyboardHasImageOptionsAndBackButtons(t *testing.T) {
 	}
 }
 
-func TestCancelAdminFlowKeyboardHasOnlyCancel(t *testing.T) {
+func TestCancelAdminFlowKeyboardHasCancel(t *testing.T) {
 	keyboard := asInlineKeyboard(t, cancelAdminFlowKeyboard("ar"))
 
 	want := []string{
 		"admin:cancel",
-		"admin:menu",
 	}
 	if len(keyboard.InlineKeyboard) != len(want) {
 		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
@@ -236,10 +234,11 @@ func TestPlanSubscriptionOptionsKeyboardHasPlanEditableOptions(t *testing.T) {
 
 	want := []string{
 		"admin:subscription:price:3m",
+		"admin:subscription:stars_price:3m",
 		"admin:subscription:video:3m",
 		"admin:subscription:gift_store_link:3m",
+		"admin:subscription:gift_card_description:3m",
 		"admin:subscription_options",
-		"admin:menu",
 	}
 	if len(keyboard.InlineKeyboard) != len(want) {
 		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))

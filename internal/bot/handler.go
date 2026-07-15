@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"log"
 	"strconv"
 	"strings"
@@ -164,6 +165,16 @@ func (a *App) handleMessage(ctx context.Context, b *tgbot.Bot, update *models.Up
 				return
 			}
 			_ = a.setPendingTextKey(ctx, user.ID, "")
+			if slug, ok := planSubscriptionOptionSlug(pending); ok {
+				a.sendApprovalMarkup(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageSubscriptionOptionSaved), 4*time.Second)
+				a.sendText(ctx, update.Message.Chat.ID, a.planSubscriptionOptionsText(lang, slug), planSubscriptionOptionsKeyboard(lang, slug))
+				return
+			}
+			if pending == "landing_page_description" {
+				a.sendApprovalMarkup(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageSubscriptionOptionSaved), 4*time.Second)
+				a.sendText(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageLandingPageTitle), landingPageKeyboard(lang))
+				return
+			}
 			a.sendText(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageSubscriptionOptionSaved), adminReturnKeyboard(lang))
 			return
 		}
@@ -197,8 +208,14 @@ func (a *App) handleMessage(ctx context.Context, b *tgbot.Bot, update *models.Up
 				return
 			}
 			_ = a.setPendingVideoKey(ctx, user.ID, "")
+			if slug, ok := purchaseVideoPlanSlug(pending); ok {
+				a.sendApprovalMarkup(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageVideoSavedPurchase), 4*time.Second)
+				a.sendText(ctx, update.Message.Chat.ID, a.planSubscriptionOptionsText(lang, slug), planSubscriptionOptionsKeyboard(lang, slug))
+				return
+			}
 			if pending == "promotional_video" {
-				a.sendText(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageVideoSavedPromo), videoKeyboard(lang))
+				a.sendApprovalMarkup(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageVideoSavedPromo), 4*time.Second)
+				a.sendText(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageLandingPageTitle), landingPageKeyboard(lang))
 			} else {
 				a.sendText(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageVideoSavedPurchase), videoKeyboard(lang))
 			}
@@ -467,18 +484,19 @@ func (a *App) handleMenuCallback(ctx context.Context, b *tgbot.Bot, update *mode
 }
 
 func (a *App) sendPromo(ctx context.Context, chatID int64, lang string) {
+	description := a.landingPageDescription(ctx, lang)
 	if a.cfg.PromoVideoFileID != "" {
 		_, err := a.bot.SendVideo(ctx, &tgbot.SendVideoParams{
 			ChatID:      chatID,
 			Video:       &models.InputFileString{Data: a.cfg.PromoVideoFileID},
-			Caption:     text.Message(lang, text.MessagePromoDescription),
+			Caption:     description,
 			ReplyMarkup: planKeyboard(lang),
 		})
-		a.logTelegram("SendVideo(promo)", chatID, 0, text.Message(lang, text.MessagePromoDescription), planKeyboard(lang), err)
+		a.logTelegram("SendVideo(promo)", chatID, 0, description, planKeyboard(lang), err)
 		return
 	}
 
-	a.sendText(ctx, chatID, text.Message(lang, text.MessagePromoVideoMissing)+"\n\n"+text.Message(lang, text.MessagePromoDescription), planKeyboard(lang))
+	a.sendText(ctx, chatID, text.Message(lang, text.MessagePromoVideoMissing)+"\n\n"+description, planKeyboard(lang))
 }
 
 func (a *App) sendPurchaseInfo(ctx context.Context, chatID int64, lang, caption string, markup models.ReplyMarkup) {
@@ -497,21 +515,22 @@ func (a *App) sendPurchaseInfo(ctx context.Context, chatID int64, lang, caption 
 }
 
 func (a *App) replaceWithPromo(ctx context.Context, chatID int64, messageID int, lang string) {
+	description := a.landingPageDescription(ctx, lang)
 	if a.cfg.PromoVideoFileID != "" {
 		_, err := a.bot.EditMessageMedia(ctx, &tgbot.EditMessageMediaParams{
 			ChatID:    chatID,
 			MessageID: messageID,
 			Media: &models.InputMediaVideo{
 				Media:   a.cfg.PromoVideoFileID,
-				Caption: text.Message(lang, text.MessagePromoDescription),
+				Caption: description,
 			},
 			ReplyMarkup: planKeyboard(lang),
 		})
-		a.logTelegram("EditMessageMedia(promo)", chatID, messageID, text.Message(lang, text.MessagePromoDescription), planKeyboard(lang), err)
+		a.logTelegram("EditMessageMedia(promo)", chatID, messageID, description, planKeyboard(lang), err)
 		return
 	}
 
-	value := text.Message(lang, text.MessagePromoVideoMissing) + "\n\n" + text.Message(lang, text.MessagePromoDescription)
+	value := text.Message(lang, text.MessagePromoVideoMissing) + "\n\n" + description
 	_, err := a.bot.EditMessageText(ctx, &tgbot.EditMessageTextParams{
 		ChatID:      chatID,
 		MessageID:   messageID,
@@ -596,6 +615,26 @@ func (a *App) sendText(ctx context.Context, chatID int64, value string, markup m
 	a.logTelegram("SendMessage", chatID, 0, value, markup, err)
 }
 
+func (a *App) sendApprovalMarkup(ctx context.Context, chatID int64, value string, disappearAfter time.Duration) {
+	message := "✅ " + value
+	sent, err := a.bot.SendMessage(ctx, &tgbot.SendMessageParams{ChatID: chatID, Text: message})
+	a.logTelegram("SendMessage(approval)", chatID, 0, message, nil, err)
+	if err != nil || disappearAfter == 0 {
+		return
+	}
+	go func(messageID int) {
+		timer := time.NewTimer(disappearAfter)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+			_, deleteErr := a.bot.DeleteMessage(context.Background(), &tgbot.DeleteMessageParams{ChatID: chatID, MessageID: messageID})
+			a.logTelegram("DeleteMessage(approval)", chatID, messageID, "", nil, deleteErr)
+		}
+	}(sent.ID)
+}
+
 func (a *App) replaceAdminText(ctx context.Context, chatID int64, messageID int, value string, markup models.ReplyMarkup) {
 	_, err := a.bot.EditMessageText(ctx, &tgbot.EditMessageTextParams{
 		ChatID:      chatID,
@@ -604,6 +643,17 @@ func (a *App) replaceAdminText(ctx context.Context, chatID int64, messageID int,
 		ReplyMarkup: markup,
 	})
 	a.logTelegram("EditMessageText(admin)", chatID, messageID, value, markup, err)
+}
+
+func (a *App) replaceAdminHTMLText(ctx context.Context, chatID int64, messageID int, value string, markup models.ReplyMarkup) {
+	_, err := a.bot.EditMessageText(ctx, &tgbot.EditMessageTextParams{
+		ChatID:      chatID,
+		MessageID:   messageID,
+		Text:        value,
+		ParseMode:   models.ParseModeHTML,
+		ReplyMarkup: markup,
+	})
+	a.logTelegram("EditMessageText(admin_html)", chatID, messageID, value, markup, err)
 }
 
 func (a *App) sendVerificationHelp(ctx context.Context, chatID int64, value string, markup models.ReplyMarkup) {
@@ -715,7 +765,7 @@ func (a *App) handlePaymentCallback(ctx context.Context, b *tgbot.Bot, update *m
 				a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), nil)
 			}
 		} else {
-			a.replaceWithPurchase(ctx, chatID, update.CallbackQuery.Message.Message.ID, lang, slug, text.Message(lang, text.MessageSendReference, plan.AmountUSDC, giftStoreLinkForDisplay(a.planGiftStoreLink(slug))))
+			a.replaceWithPurchase(ctx, chatID, update.CallbackQuery.Message.Message.ID, lang, slug, a.giftCardPurchaseText(ctx, lang, slug, plan.AmountUSDC))
 		}
 	case strings.HasPrefix(update.CallbackQuery.Data, "payment:ton:"):
 		slug := strings.TrimPrefix(update.CallbackQuery.Data, "payment:ton:")
@@ -1051,6 +1101,15 @@ func (a *App) handleAdminCallback(ctx context.Context, b *tgbot.Bot, update *mod
 	case data == "admin:settings":
 		_ = a.clearAdminPending(ctx, user.ID)
 		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSettingsTitle), settingsKeyboard(lang))
+	case data == "admin:landing_page":
+		_ = a.clearAdminPending(ctx, user.ID)
+		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageLandingPageTitle), landingPageKeyboard(lang))
+	case data == "admin:landing_page:promo_video":
+		_ = a.setPendingVideoKey(ctx, user.ID, "promotional_video")
+		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPromoVideo), landingPagePromptKeyboard(lang))
+	case data == "admin:landing_page:description":
+		_ = a.setPendingTextKey(ctx, user.ID, "landing_page_description")
+		a.replaceAdminHTMLText(ctx, chatID, messageID, a.landingPageDescriptionPromptText(ctx, lang), landingPagePromptKeyboard(lang))
 	case data == "admin:settings:languages":
 		_ = a.clearAdminPending(ctx, user.ID)
 		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageLanguagesTitle), languageKeyboard(lang))
@@ -1063,19 +1122,28 @@ func (a *App) handleAdminCallback(ctx context.Context, b *tgbot.Bot, update *mod
 		a.replaceAdminText(ctx, chatID, messageID, a.subscriptionOptionsText(lang), subscriptionOptionsKeyboard(lang))
 	case strings.HasPrefix(data, "admin:subscription:plan:"):
 		slug := strings.TrimPrefix(data, "admin:subscription:plan:")
+		_ = a.clearAdminPending(ctx, user.ID)
 		a.replaceAdminText(ctx, chatID, messageID, a.planSubscriptionOptionsText(lang, slug), planSubscriptionOptionsKeyboard(lang, slug))
 	case strings.HasPrefix(data, "admin:subscription:price:"):
 		slug := strings.TrimPrefix(data, "admin:subscription:price:")
 		_ = a.setPendingTextKey(ctx, user.ID, planPriceSettingKey(slug))
-		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPlanPrice), cancelAdminFlowKeyboard(lang))
+		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPlanPrice), planOptionPromptKeyboard(lang, slug))
+	case strings.HasPrefix(data, "admin:subscription:stars_price:"):
+		slug := strings.TrimPrefix(data, "admin:subscription:stars_price:")
+		_ = a.setPendingTextKey(ctx, user.ID, planSettingKey(slug, "stars"))
+		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPlanStarsPrice), planOptionPromptKeyboard(lang, slug))
 	case strings.HasPrefix(data, "admin:subscription:video:"):
 		slug := strings.TrimPrefix(data, "admin:subscription:video:")
 		_ = a.setPendingVideoKey(ctx, user.ID, planSettingKey(slug, "purchase_video"))
-		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPurchaseVideo), cancelAdminFlowKeyboard(lang))
+		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPurchaseVideo), planOptionPromptKeyboard(lang, slug))
 	case strings.HasPrefix(data, "admin:subscription:gift_store_link:"):
 		slug := strings.TrimPrefix(data, "admin:subscription:gift_store_link:")
 		_ = a.setPendingTextKey(ctx, user.ID, planSettingKey(slug, "gift_store_link"))
-		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendGiftStoreLink), cancelAdminFlowKeyboard(lang))
+		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendGiftStoreLink), planOptionPromptKeyboard(lang, slug))
+	case strings.HasPrefix(data, "admin:subscription:gift_card_description:"):
+		slug := strings.TrimPrefix(data, "admin:subscription:gift_card_description:")
+		_ = a.setPendingTextKey(ctx, user.ID, planSettingKey(slug, "gift_card_description"))
+		a.replaceAdminHTMLText(ctx, chatID, messageID, a.giftCardDescriptionPromptText(ctx, lang, slug), giftCardDescriptionPromptKeyboard(lang, slug))
 	case data == "admin:image:verification":
 		_ = a.clearAdminPending(ctx, user.ID)
 		_ = a.setPendingImageKey(ctx, user.ID, "verification_code_image")
@@ -1114,6 +1182,7 @@ func (a *App) planSubscriptionOptionsText(lang, slug string) string {
 		text.MessagePlanSubscriptionOptions,
 		planLabel(lang, slug),
 		emptyDash(a.planPrice(slug)),
+		emptyDash(a.planStarsPrice(slug)),
 		configuredLabel(lang, a.planPurchaseVideo(slug) != ""),
 		emptyDash(a.planGiftStoreLink(slug)),
 	)
@@ -1125,14 +1194,75 @@ func (a *App) savePendingTextSetting(ctx context.Context, key, value string) err
 		if _, err := strconv.ParseFloat(value, 64); err != nil || strings.HasPrefix(value, "-") || value == "" {
 			return fmt.Errorf("invalid price")
 		}
+	case "plan_1m_stars", "plan_3m_stars", "plan_6m_stars":
+		amount, err := strconv.Atoi(value)
+		if err != nil || amount <= 0 {
+			return fmt.Errorf("invalid Stars price")
+		}
 	case "plan_1m_gift_store_link", "plan_3m_gift_store_link", "plan_6m_gift_store_link":
 		if !strings.HasPrefix(value, "https://") && !strings.HasPrefix(value, "http://") {
 			return fmt.Errorf("invalid link")
+		}
+	case "plan_1m_gift_card_description", "plan_3m_gift_card_description", "plan_6m_gift_card_description":
+		if strings.TrimSpace(value) == "" {
+			return fmt.Errorf("description cannot be empty")
+		}
+	case "landing_page_description":
+		if strings.TrimSpace(value) == "" {
+			return fmt.Errorf("description cannot be empty")
 		}
 	default:
 		return fmt.Errorf("unknown setting")
 	}
 	return a.setSubscriptionOption(ctx, key, value)
+}
+
+func (a *App) giftCardDescriptionPromptText(ctx context.Context, lang, slug string) string {
+	return html.EscapeString(text.Message(lang, text.MessageGiftCardDescriptionPrompt)) + "\n\n<b>" + html.EscapeString(text.Message(lang, text.MessageCurrentGiftCardDescription)) + ":</b>\n<pre>" + html.EscapeString(a.planGiftCardDescription(ctx, lang, slug)) + "</pre>"
+}
+
+func planSubscriptionOptionSlug(key string) (string, bool) {
+	for _, slug := range []string{"1m", "3m", "6m"} {
+		for _, field := range []string{"usdc", "stars", "gift_store_link", "gift_card_description"} {
+			if key == planSettingKey(slug, field) {
+				return slug, true
+			}
+		}
+	}
+	return "", false
+}
+
+func purchaseVideoPlanSlug(key string) (string, bool) {
+	for _, slug := range []string{"1m", "3m", "6m"} {
+		if key == planSettingKey(slug, "purchase_video") {
+			return slug, true
+		}
+	}
+	return "", false
+}
+
+func (a *App) giftCardPurchaseText(ctx context.Context, lang, slug, amount string) string {
+	return a.planGiftCardDescription(ctx, lang, slug) + "\n\n" + text.Message(lang, text.MessageGiftCardPaymentDetails, amount, giftStoreLinkForDisplay(a.planGiftStoreLink(slug)))
+}
+
+func (a *App) planGiftCardDescription(ctx context.Context, lang, slug string) string {
+	value, err := a.db.Setting(ctx, planSettingKey(slug, "gift_card_description"), text.Message(lang, text.MessageGiftCardDescription))
+	if err != nil || strings.TrimSpace(value) == "" {
+		return text.Message(lang, text.MessageGiftCardDescription)
+	}
+	return strings.TrimSpace(value)
+}
+
+func (a *App) landingPageDescriptionPromptText(ctx context.Context, lang string) string {
+	return html.EscapeString(text.Message(lang, text.MessageLandingPageDescriptionPrompt)) + "\n\n<b>" + html.EscapeString(text.Message(lang, text.MessageCurrentLandingPageDescription)) + ":</b>\n<pre>" + html.EscapeString(a.landingPageDescription(ctx, lang)) + "</pre>"
+}
+
+func (a *App) landingPageDescription(ctx context.Context, lang string) string {
+	value, err := a.db.Setting(ctx, "landing_page_description", text.Message(lang, text.MessagePromoDescription))
+	if err != nil || strings.TrimSpace(value) == "" {
+		return text.Message(lang, text.MessagePromoDescription)
+	}
+	return strings.TrimSpace(value)
 }
 
 func emptyDash(value string) string {
@@ -1157,6 +1287,19 @@ func (a *App) planPrice(slug string) string {
 		return a.cfg.Plan3MUSDC
 	case "6m":
 		return a.cfg.Plan6MUSDC
+	default:
+		return ""
+	}
+}
+
+func (a *App) planStarsPrice(slug string) string {
+	switch slug {
+	case "1m":
+		return a.cfg.Plan1MStars
+	case "3m":
+		return a.cfg.Plan3MStars
+	case "6m":
+		return a.cfg.Plan6MStars
 	default:
 		return ""
 	}
