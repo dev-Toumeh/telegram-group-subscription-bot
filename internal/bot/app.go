@@ -473,19 +473,19 @@ func (a *App) setMediaSetting(ctx context.Context, key, fileID string) error {
 	switch key {
 	case "promotional_video":
 		a.cfg.PromoVideoFileID = fileID
-		return updateEnvValue(".env", "PROMO_VIDEO_FILE_ID", fileID)
+		return nil
 	case "purchase_video":
 		a.cfg.PurchaseVideoFileID = fileID
-		return updateEnvValue(".env", "PURCHASE_VIDEO_FILE_ID", fileID)
+		return nil
 	case "plan_1m_purchase_video":
 		a.cfg.PlanPurchaseVideos["1m"] = fileID
-		return updateEnvValue(".env", "PLAN_1M_PURCHASE_VIDEO_FILE_ID", fileID)
+		return nil
 	case "plan_3m_purchase_video":
 		a.cfg.PlanPurchaseVideos["3m"] = fileID
-		return updateEnvValue(".env", "PLAN_3M_PURCHASE_VIDEO_FILE_ID", fileID)
+		return nil
 	case "plan_6m_purchase_video":
 		a.cfg.PlanPurchaseVideos["6m"] = fileID
-		return updateEnvValue(".env", "PLAN_6M_PURCHASE_VIDEO_FILE_ID", fileID)
+		return nil
 	default:
 		return nil
 	}
@@ -517,27 +517,39 @@ func (a *App) setSubscriptionOption(ctx context.Context, key, value string) erro
 	case "plan_1m_usdc":
 		a.cfg.Plan1MUSDC = value
 		a.plans.SetAmount("1m", value)
-		return updateEnvValue(".env", "PLAN_1M_USDC", value)
+		return nil
 	case "plan_3m_usdc":
 		a.cfg.Plan3MUSDC = value
 		a.plans.SetAmount("3m", value)
-		return updateEnvValue(".env", "PLAN_3M_USDC", value)
+		return nil
 	case "plan_6m_usdc":
 		a.cfg.Plan6MUSDC = value
 		a.plans.SetAmount("6m", value)
-		return updateEnvValue(".env", "PLAN_6M_USDC", value)
+		return nil
+	case "plan_1m_stars":
+		a.cfg.Plan1MStars = value
+		a.plans.SetStarsAmount("1m", value)
+		return nil
+	case "plan_3m_stars":
+		a.cfg.Plan3MStars = value
+		a.plans.SetStarsAmount("3m", value)
+		return nil
+	case "plan_6m_stars":
+		a.cfg.Plan6MStars = value
+		a.plans.SetStarsAmount("6m", value)
+		return nil
 	case "gift_store_link":
 		a.cfg.GiftStoreLink = value
-		return updateEnvValue(".env", "GIFT_STORE_LINK", value)
+		return nil
 	case "plan_1m_gift_store_link":
 		a.cfg.PlanGiftStoreLinks["1m"] = value
-		return updateEnvValue(".env", "PLAN_1M_GIFT_STORE_LINK", value)
+		return nil
 	case "plan_3m_gift_store_link":
 		a.cfg.PlanGiftStoreLinks["3m"] = value
-		return updateEnvValue(".env", "PLAN_3M_GIFT_STORE_LINK", value)
+		return nil
 	case "plan_6m_gift_store_link":
 		a.cfg.PlanGiftStoreLinks["6m"] = value
-		return updateEnvValue(".env", "PLAN_6M_GIFT_STORE_LINK", value)
+		return nil
 	default:
 		return nil
 	}

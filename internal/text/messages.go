@@ -3,85 +3,89 @@ package text
 const menuDivider = "\n-----------------------------------------------------------------------\n"
 
 const (
-	MessageWelcome                   Key = "message_welcome"
-	MessagePromoDescription          Key = "message_promo_description"
-	MessagePurchaseInfo              Key = "message_purchase_info"
-	MessageLinkFallback              Key = "message_link_fallback"
-	MessageAdminOnly                 Key = "message_admin_only"
-	MessageAdminMenu                 Key = "message_admin_menu"
-	MessageOverviewPlaceholder       Key = "message_overview_placeholder"
-	MessageRevenuePlaceholder        Key = "message_revenue_placeholder"
-	MessagePurchasesPlaceholder      Key = "message_purchases_placeholder"
-	MessageVideosPlaceholder         Key = "message_videos_placeholder"
-	MessageSubscriptionOptions       Key = "message_subscription_options"
-	MessagePlanSubscriptionOptions   Key = "message_plan_subscription_options"
-	MessageManualLinksTitle          Key = "message_manual_links_title"
-	MessageManualLinkCreated         Key = "message_manual_link_created"
-	MessageManualLinkFailed          Key = "message_manual_link_failed"
-	MessageLanguagesTitle            Key = "message_languages_title"
-	MessageSettingsTitle             Key = "message_settings_title"
-	MessageGuidedImagesTitle         Key = "message_guided_images_title"
-	MessageLanguageUpdatedAR         Key = "message_language_updated_ar"
-	MessageLanguageUpdatedEN         Key = "message_language_updated_en"
-	MessageVisitsTitle               Key = "message_visits_title"
-	MessagePromoVideoMissing         Key = "message_promo_video_missing"
-	MessagePurchaseVideoMissing      Key = "message_purchase_video_missing"
-	MessageSendPromoVideo            Key = "message_send_promo_video"
-	MessageSendPurchaseVideo         Key = "message_send_purchase_video"
-	MessageSendVerificationImage     Key = "message_send_verification_image"
-	MessageSendGiftCodeImage         Key = "message_send_gift_code_image"
-	MessageSendPlanPrice             Key = "message_send_plan_price"
-	MessageSendGiftStoreLink         Key = "message_send_gift_store_link"
-	MessageSubscriptionOptionSaved   Key = "message_subscription_option_saved"
-	MessageVideoSavedPromo           Key = "message_video_saved_promo"
-	MessageVideoSavedPurchase        Key = "message_video_saved_purchase"
-	MessageImageSavedVerification    Key = "message_image_saved_verification"
-	MessageImageSavedGiftCode        Key = "message_image_saved_gift_code"
-	MessageExpectedVideo             Key = "message_expected_video"
-	MessageExpectedImage             Key = "message_expected_image"
-	MessageFlowCancelled             Key = "message_flow_cancelled"
-	MessagePlanAmountMissing         Key = "message_plan_amount_missing"
-	MessageSendReference             Key = "message_send_reference"
-	MessageReferenceVerified         Key = "message_reference_verified"
-	MessageReferenceInvalid          Key = "message_reference_invalid"
-	MessageCodeInvalid               Key = "message_code_invalid"
-	MessageVerificationCodeInvalid   Key = "message_verification_code_invalid"
-	MessageGiftCodeInvalid           Key = "message_gift_code_invalid"
-	MessageInvalidLimitHit           Key = "message_invalid_limit_hit"
-	MessageVerifyLimitHit            Key = "message_verify_limit_hit"
-	MessageAmountMismatch            Key = "message_amount_mismatch"
-	MessageUnsupportedToken          Key = "message_unsupported_token"
-	MessageAmountTooLow              Key = "message_amount_too_low"
-	MessageSendRedeemCode            Key = "message_send_redeem_code"
-	MessageRedeemSuccess             Key = "message_redeem_success"
-	MessageActiveSubscriptionLink    Key = "message_active_subscription_link"
-	MessageActiveSubscriptionInside  Key = "message_active_subscription_inside"
-	MessageManageSubscription        Key = "message_manage_subscription"
-	MessageSubscriptionAlreadyInside Key = "message_subscription_already_inside"
-	MessageNoActiveSubscription      Key = "message_no_active_subscription"
-	MessageSubscriptionStatusError   Key = "message_subscription_status_error"
-	MessageRedeemFailed              Key = "message_redeem_failed"
-	MessageRedeemLimitHit            Key = "message_redeem_limit_hit"
-	MessageInviteLinkFailed          Key = "message_invite_link_failed"
-	MessagePaymentTryLater           Key = "message_payment_try_later"
-	MessageStatusOverview            Key = "message_status_overview"
-	MessageRevenueOverview           Key = "message_revenue_overview"
-	MessagePurchasesOverview         Key = "message_purchases_overview"
-	MessagePromptSendCode            Key = "message_prompt_send_code"
-	MessageSendVerificationCode      Key = "message_send_verification_code"
-	MessageSendReferenceFirst        Key = "message_send_reference_first"
-	MessageSendGiftCodeDirect        Key = "message_send_gift_code_direct"
-	MessageGiftCodeBeforeVerify      Key = "message_gift_code_before_verify"
-	MessageChoosePaymentMethod       Key = "message_choose_payment_method"
-	MessageTONPaymentInstructions    Key = "message_ton_payment_instructions"
-	MessageTONPaymentMissingConfig   Key = "message_ton_payment_missing_config"
-	MessageTONPaymentNotFound        Key = "message_ton_payment_not_found"
-	MessageTONPaymentExpired         Key = "message_ton_payment_expired"
-	MessageStarsPaymentMissingConfig Key = "message_stars_payment_missing_config"
-	MessageStarsInvoiceTitle         Key = "message_stars_invoice_title"
-	MessageStarsInvoiceDescription   Key = "message_stars_invoice_description"
-	MessageStarsPreCheckoutFailed    Key = "message_stars_pre_checkout_failed"
-	MessagePaymentMethodComingSoon   Key = "message_payment_method_coming_soon"
+	MessageWelcome                       Key = "message_welcome"
+	MessagePromoDescription              Key = "message_promo_description"
+	MessageLandingPageTitle              Key = "message_landing_page_title"
+	MessageLandingPageDescriptionPrompt  Key = "message_landing_page_description_prompt"
+	MessageCurrentLandingPageDescription Key = "message_current_landing_page_description"
+	MessagePurchaseInfo                  Key = "message_purchase_info"
+	MessageLinkFallback                  Key = "message_link_fallback"
+	MessageAdminOnly                     Key = "message_admin_only"
+	MessageAdminMenu                     Key = "message_admin_menu"
+	MessageOverviewPlaceholder           Key = "message_overview_placeholder"
+	MessageRevenuePlaceholder            Key = "message_revenue_placeholder"
+	MessagePurchasesPlaceholder          Key = "message_purchases_placeholder"
+	MessageVideosPlaceholder             Key = "message_videos_placeholder"
+	MessageSubscriptionOptions           Key = "message_subscription_options"
+	MessagePlanSubscriptionOptions       Key = "message_plan_subscription_options"
+	MessageManualLinksTitle              Key = "message_manual_links_title"
+	MessageManualLinkCreated             Key = "message_manual_link_created"
+	MessageManualLinkFailed              Key = "message_manual_link_failed"
+	MessageLanguagesTitle                Key = "message_languages_title"
+	MessageSettingsTitle                 Key = "message_settings_title"
+	MessageGuidedImagesTitle             Key = "message_guided_images_title"
+	MessageLanguageUpdatedAR             Key = "message_language_updated_ar"
+	MessageLanguageUpdatedEN             Key = "message_language_updated_en"
+	MessageVisitsTitle                   Key = "message_visits_title"
+	MessagePromoVideoMissing             Key = "message_promo_video_missing"
+	MessagePurchaseVideoMissing          Key = "message_purchase_video_missing"
+	MessageSendPromoVideo                Key = "message_send_promo_video"
+	MessageSendPurchaseVideo             Key = "message_send_purchase_video"
+	MessageSendVerificationImage         Key = "message_send_verification_image"
+	MessageSendGiftCodeImage             Key = "message_send_gift_code_image"
+	MessageSendPlanPrice                 Key = "message_send_plan_price"
+	MessageSendPlanStarsPrice            Key = "message_send_plan_stars_price"
+	MessageSendGiftStoreLink             Key = "message_send_gift_store_link"
+	MessageGiftCardDescriptionPrompt     Key = "message_gift_card_description_prompt"
+	MessageCurrentGiftCardDescription    Key = "message_current_gift_card_description"
+	MessageGiftCardDescription           Key = "message_gift_card_description"
+	MessageGiftCardPaymentDetails        Key = "message_gift_card_payment_details"
+	MessageSubscriptionOptionSaved       Key = "message_subscription_option_saved"
+	MessageVideoSavedPromo               Key = "message_video_saved_promo"
+	MessageVideoSavedPurchase            Key = "message_video_saved_purchase"
+	MessageImageSavedVerification        Key = "message_image_saved_verification"
+	MessageImageSavedGiftCode            Key = "message_image_saved_gift_code"
+	MessageExpectedVideo                 Key = "message_expected_video"
+	MessageExpectedImage                 Key = "message_expected_image"
+	MessageFlowCancelled                 Key = "message_flow_cancelled"
+	MessagePlanAmountMissing             Key = "message_plan_amount_missing"
+	MessageSendReference                 Key = "message_send_reference"
+	MessageReferenceVerified             Key = "message_reference_verified"
+	MessageReferenceInvalid              Key = "message_reference_invalid"
+	MessageCodeInvalid                   Key = "message_code_invalid"
+	MessageVerificationCodeInvalid       Key = "message_verification_code_invalid"
+	MessageGiftCodeInvalid               Key = "message_gift_code_invalid"
+	MessageInvalidLimitHit               Key = "message_invalid_limit_hit"
+	MessageVerifyLimitHit                Key = "message_verify_limit_hit"
+	MessageAmountMismatch                Key = "message_amount_mismatch"
+	MessageUnsupportedToken              Key = "message_unsupported_token"
+	MessageAmountTooLow                  Key = "message_amount_too_low"
+	MessageSendRedeemCode                Key = "message_send_redeem_code"
+	MessageRedeemSuccess                 Key = "message_redeem_success"
+	MessageActiveSubscriptionLink        Key = "message_active_subscription_link"
+	MessageActiveSubscriptionInside      Key = "message_active_subscription_inside"
+	MessageRedeemFailed                  Key = "message_redeem_failed"
+	MessageRedeemLimitHit                Key = "message_redeem_limit_hit"
+	MessageInviteLinkFailed              Key = "message_invite_link_failed"
+	MessagePaymentTryLater               Key = "message_payment_try_later"
+	MessageStatusOverview                Key = "message_status_overview"
+	MessageRevenueOverview               Key = "message_revenue_overview"
+	MessagePurchasesOverview             Key = "message_purchases_overview"
+	MessagePromptSendCode                Key = "message_prompt_send_code"
+	MessageSendVerificationCode          Key = "message_send_verification_code"
+	MessageSendReferenceFirst            Key = "message_send_reference_first"
+	MessageSendGiftCodeDirect            Key = "message_send_gift_code_direct"
+	MessageGiftCodeBeforeVerify          Key = "message_gift_code_before_verify"
+	MessageChoosePaymentMethod           Key = "message_choose_payment_method"
+	MessageTONPaymentInstructions        Key = "message_ton_payment_instructions"
+	MessageTONPaymentMissingConfig       Key = "message_ton_payment_missing_config"
+	MessageTONPaymentNotFound            Key = "message_ton_payment_not_found"
+	MessageTONPaymentExpired             Key = "message_ton_payment_expired"
+	MessageStarsPaymentMissingConfig     Key = "message_stars_payment_missing_config"
+	MessageStarsInvoiceTitle             Key = "message_stars_invoice_title"
+	MessageStarsInvoiceDescription       Key = "message_stars_invoice_description"
+	MessageStarsPreCheckoutFailed        Key = "message_stars_pre_checkout_failed"
+	MessagePaymentMethodComingSoon       Key = "message_payment_method_coming_soon"
 )
 
 var messages = map[Key]map[Lang]string{
@@ -92,6 +96,18 @@ var messages = map[Key]map[Lang]string{
 	MessagePromoDescription: {
 		AR: "احصل على وصول كامل إلى أرشيف ضخم يضم مئات الصور والفيديوهات الحصرية والنادرة لأقدام مشاهير العرب، بحر من المحتوى المميز والحصري، لقطات وصور يصعب العثور عليها في أي مكان آخر.",
 		EN: "This promotional video gives a quick overview of the service.",
+	},
+	MessageLandingPageTitle: {
+		AR: "صفحة البداية" + menuDivider + "اختر ما تريد تحديثه.",
+		EN: "Landing page" + menuDivider + "Choose what you want to update.",
+	},
+	MessageLandingPageDescriptionPrompt: {
+		AR: "أرسل وصف صفحة البداية الذي سيظهر للمستخدمين.",
+		EN: "Send the landing page description that will be shown to users.",
+	},
+	MessageCurrentLandingPageDescription: {
+		AR: "وصف صفحة البداية الحالي",
+		EN: "Current landing page description",
 	},
 	MessagePurchaseInfo: {
 		AR: "الدفع ببطاقة الهدية\n\nنقبل فقط بطاقات هدايا Binance USDC.\n\nشاهد الفيديو لتفهم كيف تتم العملية. الأمر سهل جدًا.",
@@ -130,8 +146,8 @@ var messages = map[Key]map[Lang]string{
 		EN: "Subscription options" + menuDivider + "Choose the plan you want to update.",
 	},
 	MessagePlanSubscriptionOptions: {
-		AR: "خيارات %s" + menuDivider + "السعر: %s USDC\nفيديو الشراء: %s\nرابط متجر الهدية:\n%s",
-		EN: "%s options" + menuDivider + "Price: %s USDC\nPurchase video: %s\nGift store link:\n%s",
+		AR: "خيارات %s" + menuDivider + "السعر: %s USDC\nالسعر بالنجوم: %s Stars\nفيديو الشراء: %s\nرابط متجر الهدية:\n%s",
+		EN: "%s options" + menuDivider + "Price: %s USDC\nStars price: %s Stars\nPurchase video: %s\nGift store link:\n%s",
 	},
 	MessageManualLinksTitle: {
 		AR: "اختر مدة الاشتراك لإنشاء رابط بيع يدوي. الرابط صالح لأول مستخدم يدخل منه فقط.",
@@ -197,9 +213,29 @@ var messages = map[Key]map[Lang]string{
 		AR: "أرسل السعر الجديد بالدولار USDC لهذه الخطة. مثال: 25",
 		EN: "Send the new USDC price for this plan. Example: 25",
 	},
+	MessageSendPlanStarsPrice: {
+		AR: "أرسل السعر الجديد بنجوم تيليجرام لهذه الخطة. مثال: 500",
+		EN: "Send the new Telegram Stars price for this plan. Example: 500",
+	},
 	MessageSendGiftStoreLink: {
 		AR: "أرسل رابط المتجر الذي يمكن للمستخدم شراء بطاقة الهدية منه.",
 		EN: "Send the store link where the user can buy the gift card.",
+	},
+	MessageGiftCardDescriptionPrompt: {
+		AR: "أرسل وصف الدفع ببطاقة الهدية الذي سيظهر للمستخدمين.",
+		EN: "Send the Gift Card payment description that will be shown to users.",
+	},
+	MessageCurrentGiftCardDescription: {
+		AR: "وصف الدفع ببطاقة الهدية الحالي",
+		EN: "Current Gift Card payment description",
+	},
+	MessageGiftCardDescription: {
+		AR: "الدفع ببطاقة الهدية\n\nنقبل فقط بطاقات هدايا Binance USDC أو USDT.\n\nشاهد الفيديو لتفهم كيف تتم العملية. الأمر سهل جدًا.\n\nبمجرد إرسال كود الهدية بنجاح ستحصل على رابط الانضمام إلى القناة الخاصة.",
+		EN: "Gift card payment\n\nWe only accept Binance USDC/USDT gift cards.\n\nWatch the video to understand how the process works. It is simple.\n\nOnce the gift code is submitted successfully, you will receive the private channel invite link.",
+	},
+	MessageGiftCardPaymentDetails: {
+		AR: "المبلغ المطلوب: %s USDC\n\nيمكنك شراء بطاقة الهدية من هنا:\n%s",
+		EN: "Required amount: %s USDC\n\nYou can buy the gift card here:\n%s",
 	},
 	MessageSubscriptionOptionSaved: {
 		AR: "تم حفظ خيار الاشتراك.",
@@ -286,32 +322,16 @@ var messages = map[Key]map[Lang]string{
 		EN: "✅ Verification code confirmed.\n\nCurrency: %s\nAmount: %s USDC\n\nPlease send the related gift code now.\n\nThe gift code is 16 letters and numbers.\nExample:\nA1B2C3D4E5F6G7H8",
 	},
 	MessageRedeemSuccess: {
-		AR: "✅ تم تأكيد الدفع بنجاح.\n\n🔗 رابط الانضمام إلى القناة الخاصة:\n%s\n\nاضغط على الرابط، ثم اطلب الانضمام إلى القناة. ستتم الموافقة على طلبك فورًا. بعد ذلك، اضغط على الرابط مرة أخرى لفتح القناة.\n\n📅 الاشتراك صالح حتى:\n%s\n\nشكرًا لدعمك.",
-		EN: "✅ Payment confirmed successfully.\n\n🔗 Private channel invite link:\n%s\n\nClick the link, then request to join the channel. Your request will be approved immediately. After that, click the link again to open the channel.\n\n📅 Subscription valid until:\n%s\n\nThank you for your support.",
+		AR: "✅ تم تأكيد الدفع بنجاح.\n\n🔗 رابط الانضمام إلى القناة الخاصة:\n%s\n\n📅 الاشتراك صالح حتى:\n%s\n\nشكرًا لدعمك.",
+		EN: "✅ Payment confirmed successfully.\n\n🔗 Private channel invite link:\n%s\n\n📅 Subscription valid until:\n%s\n\nThank you for your support.",
 	},
 	MessageActiveSubscriptionLink: {
-		AR: "✅ اشتراكك لا يزال فعالاً.\n\n🔗 رابط جديد للانضمام إلى القناة الخاصة:\n%s\n\nاضغط على الرابط، ثم اطلب الانضمام إلى القناة. ستتم الموافقة على طلبك فورًا. بعد ذلك، اضغط على الرابط مرة أخرى لفتح القناة.\n\n📅 الاشتراك صالح حتى:\n%s",
-		EN: "✅ Your subscription is still active.\n\n🔗 New private channel invite link:\n%s\n\nClick the link, then request to join the channel. Your request will be approved immediately. After that, click the link again to open the channel.\n\n📅 Subscription valid until:\n%s",
+		AR: "✅ اشتراكك لا يزال فعالاً.\n\n🔗 رابط جديد للانضمام إلى القناة الخاصة:\n%s\n\n📅 الاشتراك صالح حتى:\n%s",
+		EN: "✅ Your subscription is still active.\n\n🔗 New private channel invite link:\n%s\n\n📅 Subscription valid until:\n%s",
 	},
 	MessageActiveSubscriptionInside: {
 		AR: "✅ اشتراكك لا يزال فعالاً وأنت موجود بالفعل داخل القناة الخاصة.\n\n📅 الاشتراك صالح حتى:\n%s",
 		EN: "✅ Your subscription is still active and you are already inside the private channel.\n\n📅 Subscription valid until:\n%s",
-	},
-	MessageManageSubscription: {
-		AR: "👤 إدارة الاشتراك\n\n📅 ينتهي اشتراكك في: %s\n📍 حالة العضوية: %s",
-		EN: "👤 Manage Subscription\n\n📅 Subscription ends: %s\n📍 Channel status: %s",
-	},
-	MessageSubscriptionAlreadyInside: {
-		AR: "✅ أنت موجود بالفعل داخل القناة الخاصة.\n\nإذا كنت تعتقد أن هذه المعلومة غير صحيحة، يرجى التواصل معنا عبر قناتنا العامة.",
-		EN: "✅ You are already inside the private channel.\n\nIf you think this is incorrect, please contact us through our public channel.",
-	},
-	MessageNoActiveSubscription: {
-		AR: "لا يوجد لديك اشتراك فعال حاليًا.",
-		EN: "You do not currently have an active subscription.",
-	},
-	MessageSubscriptionStatusError: {
-		AR: "تعذر التحقق من حالة عضويتك الآن. حاول مرة أخرى لاحقًا.",
-		EN: "Could not check your channel status right now. Please try again later.",
 	},
 	MessageRedeemFailed: {
 		AR: "تعذر التحقق من كود الهدية. تأكد من صحة الكود وأنه لم يتم استخدامه من قبل، ثم أرسل الكود الصحيح مرة أخرى.",
