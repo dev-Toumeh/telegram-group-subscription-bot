@@ -223,7 +223,7 @@ func (a *App) handleMessage(ctx context.Context, b *tgbot.Bot, update *models.Up
 	if a.sendActiveSubscriptionInvite(ctx, update.Message.Chat.ID, user.ID, lang) {
 		return
 	}
-	a.sendPromo(ctx, update.Message.Chat.ID, lang)
+	a.sendPromo(ctx, update.Message.Chat.ID, user.ID, lang)
 }
 
 func (a *App) handleChatJoinRequest(ctx context.Context, request *models.ChatJoinRequest) {
@@ -299,7 +299,7 @@ func (a *App) sendActiveSubscriptionInvite(ctx context.Context, chatID int64, us
 		a.sendText(ctx, chatID, text.Message(lang, text.MessageActiveSubscriptionInside, expiresAt.Format("2006-01-02")), nil)
 		return true
 	}
-	link, err := a.payment.Link(ctx, a.bot)
+	link, err := a.payment.SubscriberLink(ctx, a.bot, userID)
 	if err != nil {
 		log.Printf("[SUBSCRIPTION] active_invite_error user=%d plan=%s expires=%s error=%v", userID, subscription.PlanSlug, subscription.ExpiresAt, err)
 		a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, expiresAt.Format("2006-01-02")), backToMainMenuKeyboard(lang))
@@ -332,6 +332,25 @@ func (a *App) isPrivateChannelMember(ctx context.Context, userID int64) (bool, e
 	default:
 		return false, nil
 	}
+}
+
+func (a *App) hasActiveSubscription(ctx context.Context, userID int64) bool {
+	_, ok, err := a.db.ActiveSubscription(ctx, userID, time.Now().UTC())
+	if err != nil {
+		log.Printf("[SUBSCRIPTION] menu_active_lookup_error user=%d error=%v", userID, err)
+		return false
+	}
+	return ok
+}
+
+func (a *App) showSubscriptionPanel(ctx context.Context, chatID int64, _ int, userID int64, lang string) {
+	if !a.sendActiveSubscriptionInvite(ctx, chatID, userID, lang) {
+		a.sendText(ctx, chatID, text.Message(lang, text.MessageNoActiveSubscription), backToMainMenuKeyboard(lang))
+	}
+}
+
+func (a *App) requestSubscriptionJoinLink(ctx context.Context, chatID int64, _ int, userID int64, lang string) {
+	a.showSubscriptionPanel(ctx, chatID, 0, userID, lang)
 }
 
 func (a *App) logMembershipUpdate(update *models.Update) bool {

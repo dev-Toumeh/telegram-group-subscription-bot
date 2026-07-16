@@ -64,6 +64,7 @@ const (
 	MessageRedeemSuccess                 Key = "message_redeem_success"
 	MessageActiveSubscriptionLink        Key = "message_active_subscription_link"
 	MessageActiveSubscriptionInside      Key = "message_active_subscription_inside"
+	MessageNoActiveSubscription          Key = "message_no_active_subscription"
 	MessageRedeemFailed                  Key = "message_redeem_failed"
 	MessageRedeemLimitHit                Key = "message_redeem_limit_hit"
 	MessageInviteLinkFailed              Key = "message_invite_link_failed"
@@ -332,6 +333,10 @@ var messages = map[Key]map[Lang]string{
 	MessageActiveSubscriptionInside: {
 		AR: "✅ اشتراكك لا يزال فعالاً وأنت موجود بالفعل داخل القناة الخاصة.\n\n📅 الاشتراك صالح حتى:\n%s",
 		EN: "✅ Your subscription is still active and you are already inside the private channel.\n\n📅 Subscription valid until:\n%s",
+	},
+	MessageNoActiveSubscription: {
+		AR: "لا يوجد لديك اشتراك فعال حاليًا.",
+		EN: "You do not currently have an active subscription.",
 	},
 	MessageRedeemFailed: {
 		AR: "تعذر التحقق من كود الهدية. تأكد من صحة الكود وأنه لم يتم استخدامه من قبل، ثم أرسل الكود الصحيح مرة أخرى.",
