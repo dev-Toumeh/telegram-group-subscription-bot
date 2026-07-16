@@ -92,6 +92,15 @@ type RecoveryInvite struct {
 	UsedAt     string
 }
 
+type ManualInvite struct {
+	InviteLink string
+	PlanSlug   string
+	CreatedBy  int64
+	CreatedAt  string
+	UsedBy     int64
+	UsedAt     string
+}
+
 func Open(path string) (*DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
@@ -101,9 +110,15 @@ func Open(path string) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	conn.SetMaxOpenConns(1)
 
 	db := &DB{sql: conn}
+	if err := db.configure(); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
 	if err := db.migrate(); err != nil {
+		_ = conn.Close()
 		return nil, err
 	}
 
@@ -112,6 +127,20 @@ func Open(path string) (*DB, error) {
 
 func (db *DB) Close() error {
 	return db.sql.Close()
+}
+
+func (db *DB) configure() error {
+	statements := []string{
+		`PRAGMA busy_timeout = 5000;`,
+		`PRAGMA journal_mode = WAL;`,
+		`PRAGMA synchronous = NORMAL;`,
+	}
+	for _, statement := range statements {
+		if _, err := db.sql.Exec(statement); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (db *DB) migrate() error {
@@ -217,6 +246,14 @@ func (db *DB) migrate() error {
 			plan_slug TEXT NOT NULL,
 			expires_at TEXT NOT NULL,
 			created_at TEXT NOT NULL,
+			used_at TEXT NOT NULL DEFAULT ''
+		);`,
+		`CREATE TABLE IF NOT EXISTS manual_invites (
+			invite_link TEXT PRIMARY KEY,
+			plan_slug TEXT NOT NULL,
+			created_by INTEGER NOT NULL,
+			created_at TEXT NOT NULL,
+			used_by INTEGER NOT NULL DEFAULT 0,
 			used_at TEXT NOT NULL DEFAULT ''
 		);`,
 	}
@@ -561,6 +598,69 @@ func (db *DB) MarkRecoveryInviteUsed(ctx context.Context, inviteLink string) err
 		SET used_at=?
 		WHERE invite_link=?
 	`, time.Now().UTC().Format(time.RFC3339), inviteLink)
+	return err
+}
+
+func (db *DB) UnusedRecoveryInvites(ctx context.Context, userID int64) ([]string, error) {
+	rows, err := db.sql.QueryContext(ctx, `
+		SELECT invite_link
+		FROM recovery_invites
+		WHERE telegram_user_id=? AND used_at=''
+		ORDER BY created_at
+	`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var links []string
+	for rows.Next() {
+		var link string
+		if err := rows.Scan(&link); err != nil {
+			return nil, err
+		}
+		links = append(links, link)
+	}
+	return links, rows.Err()
+}
+
+func (db *DB) SaveManualInvite(ctx context.Context, inviteLink string, planSlug string, createdBy int64) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := db.sql.ExecContext(ctx, `
+		INSERT INTO manual_invites (invite_link, plan_slug, created_by, created_at, used_by, used_at)
+		VALUES (?, ?, ?, ?, 0, '')
+		ON CONFLICT(invite_link) DO UPDATE SET
+			plan_slug=excluded.plan_slug,
+			created_by=excluded.created_by,
+			created_at=excluded.created_at,
+			used_by=0,
+			used_at=''
+	`, inviteLink, planSlug, createdBy, now)
+	return err
+}
+
+func (db *DB) ManualInvite(ctx context.Context, inviteLink string) (ManualInvite, bool, error) {
+	var invite ManualInvite
+	err := db.sql.QueryRowContext(ctx, `
+		SELECT invite_link, plan_slug, created_by, created_at, used_by, used_at
+		FROM manual_invites
+		WHERE invite_link=?
+	`, inviteLink).Scan(&invite.InviteLink, &invite.PlanSlug, &invite.CreatedBy, &invite.CreatedAt, &invite.UsedBy, &invite.UsedAt)
+	if err == sql.ErrNoRows {
+		return ManualInvite{}, false, nil
+	}
+	if err != nil {
+		return ManualInvite{}, false, err
+	}
+	return invite, true, nil
+}
+
+func (db *DB) MarkManualInviteUsed(ctx context.Context, inviteLink string, userID int64) error {
+	_, err := db.sql.ExecContext(ctx, `
+		UPDATE manual_invites
+		SET used_by=?, used_at=?
+		WHERE invite_link=? AND used_by=0
+	`, userID, time.Now().UTC().Format(time.RFC3339), inviteLink)
 	return err
 }
 

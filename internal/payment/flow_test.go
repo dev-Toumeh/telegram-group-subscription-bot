@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	tgbot "github.com/go-telegram/bot"
 
@@ -32,8 +33,65 @@ type mockLinkService struct {
 	err  error
 }
 
-func (m mockLinkService) Link(ctx context.Context, _ *tgbot.Bot) (string, error) {
+type trackingLinkService struct {
+	link         string
+	generatedFor []int64
+	revoked      []string
+}
+
+func (m *trackingLinkService) SubscriberLink(_ context.Context, _ *tgbot.Bot, userID int64) (string, error) {
+	m.generatedFor = append(m.generatedFor, userID)
+	return m.link, nil
+}
+
+func (m *trackingLinkService) RevokeLink(_ context.Context, _ *tgbot.Bot, inviteLink string) error {
+	m.revoked = append(m.revoked, inviteLink)
+	return nil
+}
+
+func (m mockLinkService) SubscriberLink(ctx context.Context, _ *tgbot.Bot, _ int64) (string, error) {
 	return m.link, m.err
+}
+
+func (m mockLinkService) RevokeLink(context.Context, *tgbot.Bot, string) error {
+	return nil
+}
+
+func TestExternalPaymentRevokesOldInviteAndStoresUserBoundInvite(t *testing.T) {
+	ctx := context.Background()
+	database := openTestDB(t)
+	oldLink := "https://t.me/+old"
+	newLink := "https://t.me/+new"
+	if err := database.SaveRecoveryInvite(ctx, oldLink, 2001, "1m", time.Now().UTC().AddDate(0, 1, 0)); err != nil {
+		t.Fatal(err)
+	}
+	links := &trackingLinkService{link: newLink}
+	flow := NewFlowService(database, mockBinance{}, links, subscription.NewCatalog("25", "40", "50"))
+
+	outcome, err := flow.ConfirmExternalPayment(ctx, 2001, "1m", "payment-reference", "XTR", "2000", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if outcome.InviteLink != newLink {
+		t.Fatalf("invite link = %q, want %q", outcome.InviteLink, newLink)
+	}
+	if len(links.generatedFor) != 1 || links.generatedFor[0] != 2001 {
+		t.Fatalf("generated for = %v, want [2001]", links.generatedFor)
+	}
+	if len(links.revoked) != 1 || links.revoked[0] != oldLink {
+		t.Fatalf("revoked links = %v, want [%s]", links.revoked, oldLink)
+	}
+	oldInvite, ok, err := database.RecoveryInvite(ctx, oldLink)
+	if err != nil || !ok || oldInvite.UsedAt == "" {
+		t.Fatalf("old invite after replacement = %+v, ok=%v, err=%v", oldInvite, ok, err)
+	}
+	newInvite, ok, err := database.RecoveryInvite(ctx, newLink)
+	if err != nil || !ok {
+		t.Fatalf("new invite lookup: ok=%v err=%v", ok, err)
+	}
+	if newInvite.UserID != 2001 || newInvite.UsedAt != "" {
+		t.Fatalf("new invite = %+v", newInvite)
+	}
 }
 
 type trackingBinance struct {
