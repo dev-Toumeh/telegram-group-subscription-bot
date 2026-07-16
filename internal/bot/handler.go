@@ -23,7 +23,7 @@ func (a *App) handleMessage(ctx context.Context, b *tgbot.Bot, update *models.Up
 		a.handleChatJoinRequest(ctx, update.ChatJoinRequest)
 		return
 	}
-	if a.logMembershipUpdate(update) {
+	if a.logMembershipUpdate(ctx, update) {
 		return
 	}
 	if update.PreCheckoutQuery != nil {
@@ -220,9 +220,6 @@ func (a *App) handleMessage(ctx context.Context, b *tgbot.Bot, update *models.Up
 		}
 	}
 
-	if a.sendActiveSubscriptionInvite(ctx, update.Message.Chat.ID, user.ID, lang) {
-		return
-	}
 	a.sendPromo(ctx, update.Message.Chat.ID, user.ID, lang)
 }
 
@@ -252,7 +249,7 @@ func (a *App) handleChatJoinRequest(ctx context.Context, request *models.ChatJoi
 		log.Printf("[MEMBERSHIP] recovery_decline user=%d username=%s target=%d plan=%s chat=%d invite=%q used=%v error=%v", request.From.ID, request.From.Username, recovery.UserID, recovery.PlanSlug, request.Chat.ID, inviteLink, recovery.UsedAt != "", declineErr)
 		return
 	}
-	if _, ok, err := a.db.ActiveSubscription(ctx, request.From.ID, time.Now().UTC()); err != nil || !ok {
+	if _, ok, err := a.db.ActiveSubscription(ctx, request.From.ID, time.Now().UTC()); !a.isAdmin(&request.From) && (err != nil || !ok) {
 		_, declineErr := a.bot.DeclineChatJoinRequest(ctx, &tgbot.DeclineChatJoinRequestParams{
 			ChatID: request.Chat.ID,
 			UserID: request.From.ID,
@@ -276,38 +273,6 @@ func (a *App) handleChatJoinRequest(ctx context.Context, request *models.ChatJoi
 		InviteLink: inviteLink,
 	})
 	log.Printf("[MEMBERSHIP] recovery_approved user=%d username=%s plan=%s chat=%d invite=%q revoke_error=%v", request.From.ID, request.From.Username, recovery.PlanSlug, request.Chat.ID, inviteLink, revokeErr)
-}
-
-func (a *App) sendActiveSubscriptionInvite(ctx context.Context, chatID int64, userID int64, lang string) bool {
-	subscription, ok, err := a.db.ActiveSubscription(ctx, userID, time.Now().UTC())
-	if err != nil {
-		log.Printf("[SUBSCRIPTION] active_lookup_error user=%d error=%v", userID, err)
-		return false
-	}
-	if !ok {
-		return false
-	}
-	expiresAt := paymentflow.ParseRFC3339Time(subscription.ExpiresAt)
-	inside, err := a.isPrivateChannelMember(ctx, userID)
-	if err != nil {
-		log.Printf("[SUBSCRIPTION] active_membership_check_error user=%d plan=%s expires=%s error=%v", userID, subscription.PlanSlug, subscription.ExpiresAt, err)
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, expiresAt.Format("2006-01-02")), backToMainMenuKeyboard(lang))
-		return true
-	}
-	if inside {
-		log.Printf("[SUBSCRIPTION] active_member_inside user=%d plan=%s expires=%s", userID, subscription.PlanSlug, subscription.ExpiresAt)
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageActiveSubscriptionInside, expiresAt.Format("2006-01-02")), nil)
-		return true
-	}
-	link, err := a.payment.SubscriberLink(ctx, a.bot, userID)
-	if err != nil {
-		log.Printf("[SUBSCRIPTION] active_invite_error user=%d plan=%s expires=%s error=%v", userID, subscription.PlanSlug, subscription.ExpiresAt, err)
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, expiresAt.Format("2006-01-02")), backToMainMenuKeyboard(lang))
-		return true
-	}
-	log.Printf("[SUBSCRIPTION] active_invite user=%d plan=%s expires=%s", userID, subscription.PlanSlug, subscription.ExpiresAt)
-	a.sendText(ctx, chatID, text.Message(lang, text.MessageActiveSubscriptionLink, link, expiresAt.Format("2006-01-02")), nil)
-	return true
 }
 
 func (a *App) isPrivateChannelMember(ctx context.Context, userID int64) (bool, error) {
@@ -343,19 +308,123 @@ func (a *App) hasActiveSubscription(ctx context.Context, userID int64) bool {
 	return ok
 }
 
-func (a *App) showSubscriptionPanel(ctx context.Context, chatID int64, _ int, userID int64, lang string) {
-	if !a.sendActiveSubscriptionInvite(ctx, chatID, userID, lang) {
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageNoActiveSubscription), backToMainMenuKeyboard(lang))
+func (a *App) showSubscriptionPanel(ctx context.Context, chatID int64, messageID int, userID int64, lang string) {
+	subscription, ok, err := a.db.ActiveSubscription(ctx, userID, time.Now().UTC())
+	if err != nil {
+		log.Printf("[SUBSCRIPTION] active_lookup_error user=%d error=%v", userID, err)
+		a.replaceSubscriberSurface(ctx, chatID, messageID, text.Message(lang, text.MessageSubscriptionStatusError), backToMainMenuKeyboard(lang))
+		return
 	}
+	if !ok {
+		a.replaceSubscriberSurface(ctx, chatID, messageID, text.Message(lang, text.MessageNoActiveSubscription), backToMainMenuKeyboard(lang))
+		return
+	}
+	expiresAt := paymentflow.ParseRFC3339Time(subscription.ExpiresAt)
+	inside, err := a.isPrivateChannelMember(ctx, userID)
+	if err != nil {
+		log.Printf("[SUBSCRIPTION] status_membership_check_error user=%d plan=%s expires=%s error=%v", userID, subscription.PlanSlug, subscription.ExpiresAt, err)
+		a.replaceSubscriberSurface(ctx, chatID, messageID, text.Message(lang, text.MessageSubscriptionStatusError), backToMainMenuKeyboard(lang))
+		return
+	}
+	status := membershipStatusLabel(lang, inside)
+	markup := manageSubscriptionKeyboard(lang)
+	if inside {
+		link, linkErr := a.replaceSubscriberInvite(ctx, userID, subscription.PlanSlug, expiresAt)
+		if linkErr != nil {
+			log.Printf("[SUBSCRIPTION] status_open_link_error user=%d plan=%s expires=%s error=%v", userID, subscription.PlanSlug, subscription.ExpiresAt, linkErr)
+			markup = backToMainMenuKeyboard(lang)
+		} else {
+			markup = openPrivateChannelKeyboard(lang, link)
+		}
+	}
+	a.replaceSubscriberSurface(ctx, chatID, messageID, text.Message(lang, text.MessageManageSubscription, expiresAt.Format("2006-01-02"), status), markup)
+	log.Printf("[SUBSCRIPTION] status user=%d plan=%s expires=%s inside=%v", userID, subscription.PlanSlug, subscription.ExpiresAt, inside)
 }
 
-func (a *App) requestSubscriptionJoinLink(ctx context.Context, chatID int64, _ int, userID int64, lang string) {
-	a.showSubscriptionPanel(ctx, chatID, 0, userID, lang)
+func (a *App) requestSubscriptionJoinLink(ctx context.Context, chatID int64, messageID int, userID int64, lang string) {
+	subscription, ok, err := a.db.ActiveSubscription(ctx, userID, time.Now().UTC())
+	if err != nil {
+		log.Printf("[SUBSCRIPTION] recovery_lookup_error user=%d error=%v", userID, err)
+		a.replaceSubscriberSurface(ctx, chatID, messageID, text.Message(lang, text.MessageSubscriptionStatusError), backToMainMenuKeyboard(lang))
+		return
+	}
+	if !ok {
+		a.replaceSubscriberSurface(ctx, chatID, messageID, text.Message(lang, text.MessageNoActiveSubscription), backToMainMenuKeyboard(lang))
+		return
+	}
+	expiresAt := paymentflow.ParseRFC3339Time(subscription.ExpiresAt)
+	inside, err := a.isPrivateChannelMember(ctx, userID)
+	if err != nil {
+		log.Printf("[SUBSCRIPTION] recovery_membership_check_error user=%d plan=%s expires=%s error=%v", userID, subscription.PlanSlug, subscription.ExpiresAt, err)
+		a.replaceSubscriberSurface(ctx, chatID, messageID, text.Message(lang, text.MessageSubscriptionStatusError), backToMainMenuKeyboard(lang))
+		return
+	}
+	if inside {
+		link, err := a.replaceSubscriberInvite(ctx, userID, subscription.PlanSlug, expiresAt)
+		if err != nil {
+			log.Printf("[SUBSCRIPTION] open_channel_link_error user=%d plan=%s expires=%s error=%v", userID, subscription.PlanSlug, subscription.ExpiresAt, err)
+			a.replaceSubscriberSurface(ctx, chatID, messageID, text.Message(lang, text.MessageInviteLinkFailed, expiresAt.Format("2006-01-02")), backToMainMenuKeyboard(lang))
+			return
+		}
+		log.Printf("[SUBSCRIPTION] open_channel_link user=%d plan=%s expires=%s", userID, subscription.PlanSlug, subscription.ExpiresAt)
+		a.replaceSubscriberSurface(ctx, chatID, messageID, text.Message(lang, text.MessageSubscriptionAlreadyInside), openPrivateChannelKeyboard(lang, link))
+		return
+	}
+	if _, err := a.bot.UnbanChatMember(ctx, &tgbot.UnbanChatMemberParams{
+		ChatID:       a.cfg.PrivateChannelID,
+		UserID:       userID,
+		OnlyIfBanned: true,
+	}); err != nil {
+		log.Printf("[SUBSCRIPTION] active_recovery_unban_error user=%d plan=%s expires=%s error=%v", userID, subscription.PlanSlug, subscription.ExpiresAt, err)
+		a.replaceSubscriberSurface(ctx, chatID, messageID, text.Message(lang, text.MessageInviteLinkFailed, expiresAt.Format("2006-01-02")), backToMainMenuKeyboard(lang))
+		return
+	}
+	link, err := a.replaceSubscriberInvite(ctx, userID, subscription.PlanSlug, expiresAt)
+	if err != nil {
+		log.Printf("[SUBSCRIPTION] active_invite_error user=%d plan=%s expires=%s error=%v", userID, subscription.PlanSlug, subscription.ExpiresAt, err)
+		a.replaceSubscriberSurface(ctx, chatID, messageID, text.Message(lang, text.MessageInviteLinkFailed, expiresAt.Format("2006-01-02")), backToMainMenuKeyboard(lang))
+		return
+	}
+	log.Printf("[SUBSCRIPTION] active_invite user=%d plan=%s expires=%s", userID, subscription.PlanSlug, subscription.ExpiresAt)
+	a.replaceSubscriberSurface(ctx, chatID, messageID, text.Message(lang, text.MessageActiveSubscriptionLink, link, expiresAt.Format("2006-01-02")), backToMainMenuKeyboard(lang))
 }
 
-func (a *App) logMembershipUpdate(update *models.Update) bool {
+func (a *App) replaceSubscriberInvite(ctx context.Context, userID int64, planSlug string, expiresAt time.Time) (string, error) {
+	if err := a.revokeUnusedSubscriberInvites(ctx, userID); err != nil {
+		return "", err
+	}
+	link, err := a.payment.SubscriberLink(ctx, a.bot, userID)
+	if err != nil {
+		return "", err
+	}
+	if err := a.db.SaveRecoveryInvite(ctx, link, userID, planSlug, expiresAt); err != nil {
+		revokeErr := a.payment.RevokeLink(ctx, a.bot, link)
+		return "", fmt.Errorf("save subscriber invite: %w (revoke error: %v)", err, revokeErr)
+	}
+	return link, nil
+}
+
+func (a *App) revokeUnusedSubscriberInvites(ctx context.Context, userID int64) error {
+	links, err := a.db.UnusedRecoveryInvites(ctx, userID)
+	if err != nil {
+		return err
+	}
+	for _, link := range links {
+		if err := a.payment.RevokeLink(ctx, a.bot, link); err != nil {
+			return err
+		}
+		if err := a.db.MarkRecoveryInviteUsed(ctx, link); err != nil {
+			return err
+		}
+		log.Printf("[SUBSCRIPTION] invite_revoked user=%d invite=%q", userID, link)
+	}
+	return nil
+}
+
+func (a *App) logMembershipUpdate(ctx context.Context, update *models.Update) bool {
 	if update.ChatMember != nil {
 		a.logChatMemberUpdated("chat_member", update.ChatMember)
+		a.handleManualInviteMembership(ctx, update.ChatMember)
 		return true
 	}
 	if update.MyChatMember != nil {
@@ -363,6 +432,60 @@ func (a *App) logMembershipUpdate(update *models.Update) bool {
 		return true
 	}
 	return false
+}
+
+func (a *App) handleManualInviteMembership(ctx context.Context, event *models.ChatMemberUpdated) {
+	if event.InviteLink == nil || strings.TrimSpace(event.InviteLink.InviteLink) == "" || !isJoinedMember(event.OldChatMember, event.NewChatMember) {
+		return
+	}
+	expectedChatID, err := strconv.ParseInt(strings.TrimSpace(a.cfg.PrivateChannelID), 10, 64)
+	if err != nil || event.Chat.ID != expectedChatID {
+		return
+	}
+	user := chatMemberUser(event.NewChatMember)
+	if user == nil {
+		return
+	}
+	inviteLink := strings.TrimSpace(event.InviteLink.InviteLink)
+	invite, ok, err := a.db.ManualInvite(ctx, inviteLink)
+	if err != nil {
+		log.Printf("[MANUAL_INVITE] lookup_error user=%d invite=%q error=%v", user.ID, inviteLink, err)
+		return
+	}
+	if !ok || invite.UsedBy != 0 || invite.UsedAt != "" {
+		return
+	}
+	plan, ok := a.plans.Get(invite.PlanSlug)
+	if !ok {
+		log.Printf("[MANUAL_INVITE] unknown_plan user=%d invite=%q plan=%s", user.ID, inviteLink, invite.PlanSlug)
+		return
+	}
+	startsAt := time.Now().UTC()
+	expiresAt := startsAt.AddDate(0, plan.Months, 0)
+	if err := a.db.UpsertSubscription(ctx, user.ID, invite.PlanSlug, startsAt, expiresAt); err != nil {
+		log.Printf("[MANUAL_INVITE] subscription_error user=%d invite=%q plan=%s error=%v", user.ID, inviteLink, invite.PlanSlug, err)
+		return
+	}
+	if err := a.db.MarkManualInviteUsed(ctx, inviteLink, user.ID); err != nil {
+		log.Printf("[MANUAL_INVITE] mark_used_error user=%d invite=%q plan=%s error=%v", user.ID, inviteLink, invite.PlanSlug, err)
+		return
+	}
+	log.Printf("[MANUAL_INVITE] subscription_created user=%d username=%s plan=%s invite=%q expires=%s", user.ID, user.Username, invite.PlanSlug, inviteLink, expiresAt.Format(time.RFC3339))
+}
+
+func isJoinedMember(oldMember, newMember models.ChatMember) bool {
+	return !chatMemberInside(oldMember) && chatMemberInside(newMember)
+}
+
+func chatMemberInside(member models.ChatMember) bool {
+	switch member.Type {
+	case models.ChatMemberTypeOwner, models.ChatMemberTypeAdministrator, models.ChatMemberTypeMember:
+		return true
+	case models.ChatMemberTypeRestricted:
+		return member.Restricted != nil && member.Restricted.IsMember
+	default:
+		return false
+	}
 }
 
 func (a *App) logChatMemberUpdated(kind string, event *models.ChatMemberUpdated) {
@@ -471,13 +594,13 @@ func (a *App) handleGiftCode(ctx context.Context, chatID int64, userID int64, la
 			return
 		}
 		if errors.Is(err, paymentflow.ErrInviteLink) {
-			a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, outcome.ExpiresAt.Format("2006-01-02")), backToMainMenuKeyboard(lang))
+			a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, outcome.ExpiresAt.Format("2006-01-02")), purchasedSubscriptionKeyboard(lang))
 			return
 		}
 		a.sendGiftCodeHelp(ctx, chatID, text.Message(lang, text.MessageRedeemFailed), backToMainMenuKeyboard(lang))
 		return
 	}
-	a.sendText(ctx, chatID, text.Message(lang, text.MessageRedeemSuccess, outcome.InviteLink, outcome.ExpiresAt.Format("2006-01-02")), nil)
+	a.sendText(ctx, chatID, text.Message(lang, text.MessageRedeemSuccess, outcome.InviteLink, outcome.ExpiresAt.Format("2006-01-02")), purchasedSubscriptionKeyboard(lang))
 }
 
 func (a *App) handleMenuCallback(ctx context.Context, b *tgbot.Bot, update *models.Update) {
@@ -561,6 +684,38 @@ func (a *App) replaceWithPromo(ctx context.Context, chatID int64, messageID int,
 		ReplyMarkup: markup,
 	})
 	a.logTelegram("EditMessageText(promo)", chatID, messageID, value, markup, err)
+}
+
+func (a *App) replaceSubscriberSurface(ctx context.Context, chatID int64, messageID int, value string, markup models.ReplyMarkup) {
+	if strings.TrimSpace(a.cfg.PromoVideoFileID) != "" {
+		_, err := a.bot.EditMessageCaption(ctx, &tgbot.EditMessageCaptionParams{
+			ChatID:      chatID,
+			MessageID:   messageID,
+			Caption:     value,
+			ReplyMarkup: markup,
+		})
+		a.logTelegram("EditMessageCaption(subscription)", chatID, messageID, value, markup, err)
+		if err == nil {
+			return
+		}
+		if !strings.Contains(strings.ToLower(err.Error()), "no caption") {
+			return
+		}
+	}
+	a.replaceText(ctx, chatID, messageID, value, markup)
+}
+
+func membershipStatusLabel(lang string, inside bool) string {
+	if lang == string(text.EN) {
+		if inside {
+			return "Inside the channel"
+		}
+		return "Outside the channel"
+	}
+	if inside {
+		return "داخل القناة"
+	}
+	return "خارج القناة"
 }
 
 func (a *App) replaceWithPurchase(ctx context.Context, chatID int64, messageID int, lang, planSlug, caption string) {
@@ -934,14 +1089,14 @@ func (a *App) handleStarsSuccessfulPayment(ctx context.Context, update *models.U
 	outcome, err := a.flow.ConfirmExternalPayment(ctx, order.UserID, order.PlanSlug, payment.TelegramPaymentChargeID, "XTR", strconv.Itoa(order.AmountStars), a.bot)
 	if err != nil {
 		if errors.Is(err, paymentflow.ErrInviteLink) {
-			a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, outcome.ExpiresAt.Format("2006-01-02")), backToMainMenuKeyboard(lang))
+			a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, outcome.ExpiresAt.Format("2006-01-02")), purchasedSubscriptionKeyboard(lang))
 			return
 		}
 		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
 		return
 	}
 	log.Printf("[PAYMENT] stars success user=%d plan=%s amount=%d charge_id=%s", order.UserID, order.PlanSlug, order.AmountStars, payment.TelegramPaymentChargeID)
-	a.sendText(ctx, chatID, text.Message(lang, text.MessageRedeemSuccess, outcome.InviteLink, outcome.ExpiresAt.Format("2006-01-02")), nil)
+	a.sendText(ctx, chatID, text.Message(lang, text.MessageRedeemSuccess, outcome.InviteLink, outcome.ExpiresAt.Format("2006-01-02")), purchasedSubscriptionKeyboard(lang))
 }
 
 func (a *App) startTONPayment(ctx context.Context, chatID int64, messageID int, userID int64, lang, slug string) {
@@ -1004,13 +1159,13 @@ func (a *App) checkTONPayment(ctx context.Context, chatID int64, userID int64, l
 	outcome, err := a.flow.ConfirmExternalPayment(ctx, userID, order.PlanSlug, payment.TxHash, "TON", order.AmountTON, a.bot)
 	if err != nil {
 		if errors.Is(err, paymentflow.ErrInviteLink) {
-			a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, outcome.ExpiresAt.Format("2006-01-02")), backToMainMenuKeyboard(lang))
+			a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, outcome.ExpiresAt.Format("2006-01-02")), purchasedSubscriptionKeyboard(lang))
 			return
 		}
 		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
 		return
 	}
-	a.sendText(ctx, chatID, text.Message(lang, text.MessageRedeemSuccess, outcome.InviteLink, outcome.ExpiresAt.Format("2006-01-02")), nil)
+	a.sendText(ctx, chatID, text.Message(lang, text.MessageRedeemSuccess, outcome.InviteLink, outcome.ExpiresAt.Format("2006-01-02")), purchasedSubscriptionKeyboard(lang))
 }
 
 func (a *App) sendKnownReferenceFailure(ctx context.Context, chatID int64, lang string, attempt db.PaymentAttempt) bool {
@@ -1079,6 +1234,19 @@ func (a *App) handleAdminCallback(ctx context.Context, b *tgbot.Bot, update *mod
 			report = fmt.Sprintf("error: %v", err)
 		}
 		a.replaceAdminText(ctx, chatID, messageID, report, adminReturnKeyboard(lang))
+	case data == "admin:manual_links":
+		_ = a.clearAdminPending(ctx, user.ID)
+		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageManualLinksTitle), manualLinksKeyboard(lang))
+	case strings.HasPrefix(data, "admin:manual_link:"):
+		slug := strings.TrimPrefix(data, "admin:manual_link:")
+		link, err := a.createManualInviteLink(ctx, user.ID, slug)
+		if err != nil {
+			log.Printf("[MANUAL_INVITE] create_error admin=%d plan=%s error=%v", user.ID, slug, err)
+			a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageManualLinkFailed), manualLinksKeyboard(lang))
+			break
+		}
+		value := text.Message(lang, text.MessageManualLinkCreated, planLabel(lang, slug), html.EscapeString(link))
+		a.replaceAdminHTMLText(ctx, chatID, messageID, value, manualLinkCreatedKeyboard(lang))
 	case data == "admin:settings":
 		_ = a.clearAdminPending(ctx, user.ID)
 		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSettingsTitle), settingsKeyboard(lang))
@@ -1151,6 +1319,29 @@ func (a *App) handleAdminCallback(ctx context.Context, b *tgbot.Bot, update *mod
 		CallbackQueryID: update.CallbackQuery.ID,
 	})
 	a.logCallbackAnswer("AnswerCallbackQuery", update.CallbackQuery.ID, "", err)
+}
+
+func (a *App) createManualInviteLink(ctx context.Context, adminID int64, slug string) (string, error) {
+	if strings.TrimSpace(a.cfg.PrivateChannelID) == "" {
+		return "", fmt.Errorf("PRIVATE_CHANNEL_ID is required")
+	}
+	if _, ok := a.plans.Get(slug); !ok {
+		return "", fmt.Errorf("unknown plan %q", slug)
+	}
+	now := time.Now().UTC()
+	invite, err := a.bot.CreateChatInviteLink(ctx, &tgbot.CreateChatInviteLinkParams{
+		ChatID:      a.cfg.PrivateChannelID,
+		Name:        fmt.Sprintf("manual-%s-%d-%d", slug, adminID, now.Unix()),
+		MemberLimit: 1,
+	})
+	if err != nil {
+		return "", err
+	}
+	if err := a.db.SaveManualInvite(ctx, invite.InviteLink, slug, adminID); err != nil {
+		return "", err
+	}
+	log.Printf("[MANUAL_INVITE] created admin=%d plan=%s invite=%q", adminID, slug, invite.InviteLink)
+	return invite.InviteLink, nil
 }
 
 func (a *App) subscriptionOptionsText(lang string) string {
