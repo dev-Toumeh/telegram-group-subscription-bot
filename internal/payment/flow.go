@@ -41,7 +41,8 @@ type verifierRedeemer interface {
 }
 
 type inviteLinker interface {
-	Link(ctx context.Context, client *tgbot.Bot) (string, error)
+	SubscriberLink(ctx context.Context, client *tgbot.Bot, userID int64) (string, error)
+	RevokeLink(ctx context.Context, client *tgbot.Bot, inviteLink string) error
 }
 
 type FlowService struct {
@@ -341,7 +342,7 @@ func (s *FlowService) HandleCode(ctx context.Context, userID int64, code string,
 		log.Printf("[PAYMENT] redeem save_subscription_error user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
 		return RedeemOutcome{}, err
 	}
-	link, err := s.channel.Link(ctx, bot)
+	link, err := s.createSubscriberInvite(ctx, userID, attempt.PlanSlug, expiresAt, bot)
 	if err != nil {
 		log.Printf("[PAYMENT] redeem invite_link_error user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
 		_ = s.db.ClearPaymentAttempt(ctx, userID)
@@ -385,7 +386,7 @@ func (s *FlowService) ConfirmExternalPayment(ctx context.Context, userID int64, 
 		log.Printf("[PAYMENT] external save_subscription_error user=%d plan=%s token=%s amount=%s reference=%s error=%v", userID, planSlug, token, amount, reference, err)
 		return RedeemOutcome{}, err
 	}
-	link, err := s.channel.Link(ctx, bot)
+	link, err := s.createSubscriberInvite(ctx, userID, planSlug, expiresAt, bot)
 	if err != nil {
 		log.Printf("[PAYMENT] external invite_link_error user=%d plan=%s token=%s amount=%s reference=%s error=%v", userID, planSlug, token, amount, reference, err)
 		_ = s.db.ClearPaymentAttempt(ctx, userID)
@@ -395,6 +396,37 @@ func (s *FlowService) ConfirmExternalPayment(ctx context.Context, userID int64, 
 	log.Printf("[PAYMENT] external success user=%d plan=%s token=%s amount=%s reference=%s expires=%s", userID, planSlug, token, amount, reference, expiresAt.Format("2006-01-02"))
 	outcome.InviteLink = link
 	return outcome, nil
+}
+
+func (s *FlowService) createSubscriberInvite(ctx context.Context, userID int64, planSlug string, expiresAt time.Time, bot *tgbot.Bot) (string, error) {
+	if err := s.revokeUnusedSubscriberInvites(ctx, userID, bot); err != nil {
+		return "", err
+	}
+	link, err := s.channel.SubscriberLink(ctx, bot, userID)
+	if err != nil {
+		return "", err
+	}
+	if err := s.db.SaveRecoveryInvite(ctx, link, userID, planSlug, expiresAt); err != nil {
+		revokeErr := s.channel.RevokeLink(ctx, bot, link)
+		return "", fmt.Errorf("save subscriber invite: %w (revoke error: %v)", err, revokeErr)
+	}
+	return link, nil
+}
+
+func (s *FlowService) revokeUnusedSubscriberInvites(ctx context.Context, userID int64, bot *tgbot.Bot) error {
+	links, err := s.db.UnusedRecoveryInvites(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("list subscriber invites: %w", err)
+	}
+	for _, link := range links {
+		if err := s.channel.RevokeLink(ctx, bot, link); err != nil {
+			return fmt.Errorf("revoke subscriber invite: %w", err)
+		}
+		if err := s.db.MarkRecoveryInviteUsed(ctx, link); err != nil {
+			return fmt.Errorf("mark subscriber invite revoked: %w", err)
+		}
+	}
+	return nil
 }
 
 func (s *FlowService) Attempt(ctx context.Context, userID int64) (db.PaymentAttempt, error) {

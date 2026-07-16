@@ -13,6 +13,9 @@ const (
 	MessageVideosPlaceholder         Key = "message_videos_placeholder"
 	MessageSubscriptionOptions       Key = "message_subscription_options"
 	MessagePlanSubscriptionOptions   Key = "message_plan_subscription_options"
+	MessageManualLinksTitle          Key = "message_manual_links_title"
+	MessageManualLinkCreated         Key = "message_manual_link_created"
+	MessageManualLinkFailed          Key = "message_manual_link_failed"
 	MessageLanguagesTitle            Key = "message_languages_title"
 	MessageSettingsTitle             Key = "message_settings_title"
 	MessageGuidedImagesTitle         Key = "message_guided_images_title"
@@ -51,6 +54,10 @@ const (
 	MessageRedeemSuccess             Key = "message_redeem_success"
 	MessageActiveSubscriptionLink    Key = "message_active_subscription_link"
 	MessageActiveSubscriptionInside  Key = "message_active_subscription_inside"
+	MessageManageSubscription        Key = "message_manage_subscription"
+	MessageSubscriptionAlreadyInside Key = "message_subscription_already_inside"
+	MessageNoActiveSubscription      Key = "message_no_active_subscription"
+	MessageSubscriptionStatusError   Key = "message_subscription_status_error"
 	MessageRedeemFailed              Key = "message_redeem_failed"
 	MessageRedeemLimitHit            Key = "message_redeem_limit_hit"
 	MessageInviteLinkFailed          Key = "message_invite_link_failed"
@@ -123,6 +130,18 @@ var messages = map[Key]map[Lang]string{
 	MessagePlanSubscriptionOptions: {
 		AR: "خيارات %s\n\nالسعر: %s USDC\nفيديو الشراء: %s\nرابط متجر الهدية:\n%s",
 		EN: "%s options\n\nPrice: %s USDC\nPurchase video: %s\nGift store link:\n%s",
+	},
+	MessageManualLinksTitle: {
+		AR: "اختر مدة الاشتراك لإنشاء رابط بيع يدوي. الرابط صالح لأول مستخدم يدخل منه فقط.",
+		EN: "Choose a subscription duration to create a manual sale link. The link is valid for the first user who joins through it only.",
+	},
+	MessageManualLinkCreated: {
+		AR: "رابط بيع يدوي لاشتراك %s:\n<code>%s</code>\n\nعند دخول أول مستخدم من هذا الرابط سيتم تسجيل مدة الاشتراك من وقت دخوله.",
+		EN: "Manual sale link for %s:\n<code>%s</code>\n\nWhen the first user joins through this link, the subscription duration will start from their join time.",
+	},
+	MessageManualLinkFailed: {
+		AR: "تعذر إنشاء رابط البيع اليدوي. حاول مرة أخرى.",
+		EN: "Could not create the manual sale link. Try again.",
 	},
 	MessageLanguagesTitle: {
 		AR: "اختر اللغة الافتراضية.",
@@ -265,16 +284,32 @@ var messages = map[Key]map[Lang]string{
 		EN: "✅ Verification code confirmed.\n\nCurrency: %s\nAmount: %s USDC\n\nPlease send the related gift code now.\n\nThe gift code is 16 letters and numbers.\nExample:\nA1B2C3D4E5F6G7H8",
 	},
 	MessageRedeemSuccess: {
-		AR: "✅ تم تأكيد الدفع بنجاح.\n\n🔗 رابط الانضمام إلى القناة الخاصة:\n%s\n\n📅 الاشتراك صالح حتى:\n%s\n\nشكرًا لدعمك.",
-		EN: "✅ Payment confirmed successfully.\n\n🔗 Private channel invite link:\n%s\n\n📅 Subscription valid until:\n%s\n\nThank you for your support.",
+		AR: "✅ تم تأكيد الدفع بنجاح.\n\n🔗 رابط الانضمام إلى القناة الخاصة:\n%s\n\nاضغط على الرابط، ثم اطلب الانضمام إلى القناة. ستتم الموافقة على طلبك فورًا. بعد ذلك، اضغط على الرابط مرة أخرى لفتح القناة.\n\n📅 الاشتراك صالح حتى:\n%s\n\nشكرًا لدعمك.",
+		EN: "✅ Payment confirmed successfully.\n\n🔗 Private channel invite link:\n%s\n\nClick the link, then request to join the channel. Your request will be approved immediately. After that, click the link again to open the channel.\n\n📅 Subscription valid until:\n%s\n\nThank you for your support.",
 	},
 	MessageActiveSubscriptionLink: {
-		AR: "✅ اشتراكك لا يزال فعالاً.\n\n🔗 رابط جديد للانضمام إلى القناة الخاصة:\n%s\n\n📅 الاشتراك صالح حتى:\n%s",
-		EN: "✅ Your subscription is still active.\n\n🔗 New private channel invite link:\n%s\n\n📅 Subscription valid until:\n%s",
+		AR: "✅ اشتراكك لا يزال فعالاً.\n\n🔗 رابط جديد للانضمام إلى القناة الخاصة:\n%s\n\nاضغط على الرابط، ثم اطلب الانضمام إلى القناة. ستتم الموافقة على طلبك فورًا. بعد ذلك، اضغط على الرابط مرة أخرى لفتح القناة.\n\n📅 الاشتراك صالح حتى:\n%s",
+		EN: "✅ Your subscription is still active.\n\n🔗 New private channel invite link:\n%s\n\nClick the link, then request to join the channel. Your request will be approved immediately. After that, click the link again to open the channel.\n\n📅 Subscription valid until:\n%s",
 	},
 	MessageActiveSubscriptionInside: {
 		AR: "✅ اشتراكك لا يزال فعالاً وأنت موجود بالفعل داخل القناة الخاصة.\n\n📅 الاشتراك صالح حتى:\n%s",
 		EN: "✅ Your subscription is still active and you are already inside the private channel.\n\n📅 Subscription valid until:\n%s",
+	},
+	MessageManageSubscription: {
+		AR: "👤 إدارة الاشتراك\n\n📅 ينتهي اشتراكك في: %s\n📍 حالة العضوية: %s",
+		EN: "👤 Manage Subscription\n\n📅 Subscription ends: %s\n📍 Channel status: %s",
+	},
+	MessageSubscriptionAlreadyInside: {
+		AR: "✅ أنت موجود بالفعل داخل القناة الخاصة.\n\nإذا كنت تعتقد أن هذه المعلومة غير صحيحة، يرجى التواصل معنا عبر قناتنا العامة.",
+		EN: "✅ You are already inside the private channel.\n\nIf you think this is incorrect, please contact us through our public channel.",
+	},
+	MessageNoActiveSubscription: {
+		AR: "لا يوجد لديك اشتراك فعال حاليًا.",
+		EN: "You do not currently have an active subscription.",
+	},
+	MessageSubscriptionStatusError: {
+		AR: "تعذر التحقق من حالة عضويتك الآن. حاول مرة أخرى لاحقًا.",
+		EN: "Could not check your channel status right now. Please try again later.",
 	},
 	MessageRedeemFailed: {
 		AR: "تعذر التحقق من كود الهدية. تأكد من صحة الكود وأنه لم يتم استخدامه من قبل، ثم أرسل الكود الصحيح مرة أخرى.",

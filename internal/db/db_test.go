@@ -96,3 +96,35 @@ func TestActiveSubscriptionReturnsOnlyUnexpiredActiveSubscription(t *testing.T) 
 		t.Fatal("expired subscription returned as active")
 	}
 }
+
+func TestRecoveryInviteIsBoundToUserAndTracksUse(t *testing.T) {
+	ctx := context.Background()
+	database := openDBForTest(t)
+	expiresAt := time.Now().UTC().AddDate(0, 6, 0)
+	link := "https://t.me/+recovery-test"
+
+	if err := database.SaveRecoveryInvite(ctx, link, 1001, "6m", expiresAt); err != nil {
+		t.Fatal(err)
+	}
+	invite, ok, err := database.RecoveryInvite(ctx, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		t.Fatal("recovery invite not found")
+	}
+	if invite.UserID != 1001 || invite.PlanSlug != "6m" || invite.UsedAt != "" {
+		t.Fatalf("recovery invite = %+v", invite)
+	}
+
+	if err := database.MarkRecoveryInviteUsed(ctx, link); err != nil {
+		t.Fatal(err)
+	}
+	invite, ok, err = database.RecoveryInvite(ctx, link)
+	if err != nil || !ok {
+		t.Fatalf("used recovery invite lookup: ok=%v err=%v", ok, err)
+	}
+	if invite.UsedAt == "" {
+		t.Fatal("used recovery invite has empty used_at")
+	}
+}

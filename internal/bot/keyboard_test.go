@@ -15,6 +15,74 @@ func asInlineKeyboard(t *testing.T, markup models.ReplyMarkup) *models.InlineKey
 	return keyboard
 }
 
+func TestPlanKeyboardHidesSubscriptionManagementWithoutActiveSubscription(t *testing.T) {
+	keyboard := asInlineKeyboard(t, planKeyboard("en", false))
+
+	want := []string{"plan:1m", "plan:3m", "plan:6m"}
+	if len(keyboard.InlineKeyboard) != len(want) {
+		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
+	}
+	for i, callback := range want {
+		if got := keyboard.InlineKeyboard[i][0].CallbackData; got != callback {
+			t.Fatalf("callback %d = %q, want %q", i, got, callback)
+		}
+	}
+}
+
+func TestPlanKeyboardShowsSubscriptionManagementForActiveSubscriber(t *testing.T) {
+	keyboard := asInlineKeyboard(t, planKeyboard("en", true))
+
+	want := []string{"plan:1m", "plan:3m", "plan:6m", "menu:subscription"}
+	if len(keyboard.InlineKeyboard) != len(want) {
+		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
+	}
+	for i, callback := range want {
+		if got := keyboard.InlineKeyboard[i][0].CallbackData; got != callback {
+			t.Fatalf("callback %d = %q, want %q", i, got, callback)
+		}
+	}
+}
+
+func TestManageSubscriptionKeyboardHasJoinRequestAndMainMenu(t *testing.T) {
+	keyboard := asInlineKeyboard(t, manageSubscriptionKeyboard("en"))
+
+	want := []string{"menu:subscription:join", "menu:main"}
+	if len(keyboard.InlineKeyboard) != len(want) {
+		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
+	}
+	for i, callback := range want {
+		if got := keyboard.InlineKeyboard[i][0].CallbackData; got != callback {
+			t.Fatalf("callback %d = %q, want %q", i, got, callback)
+		}
+	}
+}
+
+func TestOpenPrivateChannelKeyboardUsesProtectedLink(t *testing.T) {
+	const link = "https://t.me/+protected"
+	keyboard := asInlineKeyboard(t, openPrivateChannelKeyboard("en", link))
+
+	if got := keyboard.InlineKeyboard[0][0].URL; got != link {
+		t.Fatalf("open URL = %q, want %q", got, link)
+	}
+	if got := keyboard.InlineKeyboard[1][0].CallbackData; got != "menu:main" {
+		t.Fatalf("main callback = %q, want menu:main", got)
+	}
+}
+
+func TestPurchasedSubscriptionKeyboardHasManagementAndMainMenu(t *testing.T) {
+	keyboard := asInlineKeyboard(t, purchasedSubscriptionKeyboard("en"))
+
+	want := []string{"menu:subscription", "menu:main"}
+	if len(keyboard.InlineKeyboard) != len(want) {
+		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
+	}
+	for i, callback := range want {
+		if got := keyboard.InlineKeyboard[i][0].CallbackData; got != callback {
+			t.Fatalf("callback %d = %q, want %q", i, got, callback)
+		}
+	}
+}
+
 func TestPaymentKeyboardHasSendCodeAndMainMenu(t *testing.T) {
 	keyboard := asInlineKeyboard(t, paymentKeyboard("ar"))
 
@@ -57,6 +125,7 @@ func TestAdminKeyboardHasSeparateMainOptionsWithoutVideos(t *testing.T) {
 		"admin:revenue",
 		"admin:purchases",
 		"admin:visits",
+		"admin:manual_links",
 		"admin:subscription_options",
 		"admin:settings",
 	}
@@ -70,6 +139,36 @@ func TestAdminKeyboardHasSeparateMainOptionsWithoutVideos(t *testing.T) {
 		if got := keyboard.InlineKeyboard[i][0].CallbackData; got != callback {
 			t.Fatalf("callback %d = %q, want %q", i, got, callback)
 		}
+	}
+}
+
+func TestManualLinksKeyboardHasPlanOptionsAndAdminMenu(t *testing.T) {
+	keyboard := asInlineKeyboard(t, manualLinksKeyboard("en"))
+
+	want := []string{
+		"admin:manual_link:1m",
+		"admin:manual_link:3m",
+		"admin:manual_link:6m",
+		"admin:menu",
+	}
+	if len(keyboard.InlineKeyboard) != len(want) {
+		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
+	}
+	for i, callback := range want {
+		if got := keyboard.InlineKeyboard[i][0].CallbackData; got != callback {
+			t.Fatalf("callback %d = %q, want %q", i, got, callback)
+		}
+	}
+}
+
+func TestManualLinkCreatedKeyboardReturnsToPreviousMarkup(t *testing.T) {
+	keyboard := asInlineKeyboard(t, manualLinkCreatedKeyboard("en"))
+
+	if len(keyboard.InlineKeyboard) != 1 || len(keyboard.InlineKeyboard[0]) != 1 {
+		t.Fatalf("keyboard dimensions = %d rows, want one button", len(keyboard.InlineKeyboard))
+	}
+	if got := keyboard.InlineKeyboard[0][0].CallbackData; got != "admin:manual_links" {
+		t.Fatalf("callback = %q, want admin:manual_links", got)
 	}
 }
 

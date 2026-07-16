@@ -6,12 +6,41 @@ import (
 	"wiki-subscription/internal/text"
 )
 
-func planKeyboard(lang string) models.ReplyMarkup {
+func planKeyboard(lang string, activeSubscription bool) models.ReplyMarkup {
+	keyboard := [][]models.InlineKeyboardButton{
+		[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonSubscribeOneMonth), CallbackData: "plan:1m"}},
+		[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonSubscribeThreeMonths), CallbackData: "plan:3m"}},
+		[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonSubscribeSixMonths), CallbackData: "plan:6m"}},
+	}
+	if activeSubscription {
+		keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonManageSubscription), CallbackData: "menu:subscription"}})
+	}
+	return &models.InlineKeyboardMarkup{InlineKeyboard: keyboard}
+}
+
+func manageSubscriptionKeyboard(lang string) models.ReplyMarkup {
 	return &models.InlineKeyboardMarkup{
 		InlineKeyboard: [][]models.InlineKeyboardButton{
-			{{Text: text.Button(lang, text.ButtonSubscribeOneMonth), CallbackData: "plan:1m"}},
-			{{Text: text.Button(lang, text.ButtonSubscribeThreeMonths), CallbackData: "plan:3m"}},
-			{{Text: text.Button(lang, text.ButtonSubscribeSixMonths), CallbackData: "plan:6m"}},
+			{{Text: text.Button(lang, text.ButtonRequestJoinLink), CallbackData: "menu:subscription:join"}},
+			{{Text: text.Button(lang, text.ButtonMainMenu), CallbackData: "menu:main"}},
+		},
+	}
+}
+
+func openPrivateChannelKeyboard(lang, link string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonOpenPrivateChannel), URL: link}},
+			{{Text: text.Button(lang, text.ButtonMainMenu), CallbackData: "menu:main"}},
+		},
+	}
+}
+
+func purchasedSubscriptionKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonManageSubscription), CallbackData: "menu:subscription"}},
+			{{Text: text.Button(lang, text.ButtonMainMenu), CallbackData: "menu:main"}},
 		},
 	}
 }
@@ -23,6 +52,7 @@ func adminKeyboard(lang string) models.ReplyMarkup {
 			{{Text: text.Button(lang, text.ButtonRevenue), CallbackData: "admin:revenue"}},
 			{{Text: text.Button(lang, text.ButtonPurchases), CallbackData: "admin:purchases"}},
 			{{Text: text.Button(lang, text.ButtonVisitsAnalytics), CallbackData: "admin:visits"}},
+			{{Text: text.Button(lang, text.ButtonManualLinks), CallbackData: "admin:manual_links"}},
 			{{Text: text.Button(lang, text.ButtonSubscriptionOptions), CallbackData: "admin:subscription_options"}},
 			{{Text: text.Button(lang, text.ButtonSettings), CallbackData: "admin:settings"}},
 		},
@@ -62,6 +92,25 @@ func subscriptionOptionsKeyboard(lang string) models.ReplyMarkup {
 			{{Text: text.Button(lang, text.ButtonSubscribeThreeMonths), CallbackData: "admin:subscription:plan:3m"}},
 			{{Text: text.Button(lang, text.ButtonSubscribeSixMonths), CallbackData: "admin:subscription:plan:6m"}},
 			{{Text: text.Button(lang, text.ButtonAdminMenu), CallbackData: "admin:menu"}},
+		},
+	}
+}
+
+func manualLinksKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonSubscribeOneMonth), CallbackData: "admin:manual_link:1m"}},
+			{{Text: text.Button(lang, text.ButtonSubscribeThreeMonths), CallbackData: "admin:manual_link:3m"}},
+			{{Text: text.Button(lang, text.ButtonSubscribeSixMonths), CallbackData: "admin:manual_link:6m"}},
+			{{Text: text.Button(lang, text.ButtonAdminMenu), CallbackData: "admin:menu"}},
+		},
+	}
+}
+
+func manualLinkCreatedKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:manual_links"}},
 		},
 	}
 }

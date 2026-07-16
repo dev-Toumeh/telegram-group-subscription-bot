@@ -6,6 +6,9 @@ const (
 	ButtonSubscribeOneMonth    Key = "button_subscribe_one_month"
 	ButtonSubscribeThreeMonths Key = "button_subscribe_three_months"
 	ButtonSubscribeSixMonths   Key = "button_subscribe_six_months"
+	ButtonManageSubscription   Key = "button_manage_subscription"
+	ButtonRequestJoinLink      Key = "button_request_join_link"
+	ButtonOpenPrivateChannel   Key = "button_open_private_channel"
 	ButtonBack                 Key = "button_back"
 	ButtonSubscriptionOverview Key = "button_subscription_overview"
 	ButtonRevenue              Key = "button_revenue"
@@ -14,6 +17,7 @@ const (
 	ButtonSettings             Key = "button_settings"
 	ButtonVideos               Key = "button_videos"
 	ButtonSubscriptionOptions  Key = "button_subscription_options"
+	ButtonManualLinks          Key = "button_manual_links"
 	ButtonLanguages            Key = "button_languages"
 	ButtonGuidedImages         Key = "button_guided_images"
 	ButtonArabic               Key = "button_arabic"
@@ -44,6 +48,9 @@ var buttons = map[Key]map[Lang]string{
 	ButtonSubscribeOneMonth:    {AR: "📅 اشتراك شهر", EN: "📅 Subscribe 1 Month"},
 	ButtonSubscribeThreeMonths: {AR: "🗓️ اشتراك 3 أشهر", EN: "🗓️ Subscribe 3 Months"},
 	ButtonSubscribeSixMonths:   {AR: "📆 اشتراك 6 أشهر", EN: "📆 Subscribe 6 Months"},
+	ButtonManageSubscription:   {AR: "👤 إدارة اشتراكي", EN: "👤 Manage Subscription"},
+	ButtonRequestJoinLink:      {AR: "🔗 طلب رابط انضمام", EN: "🔗 Request Join Link"},
+	ButtonOpenPrivateChannel:   {AR: "📢 فتح القناة الخاصة", EN: "📢 Open Private Channel"},
 	ButtonBack:                 {AR: "↩️ رجوع", EN: "↩️ Back"},
 	ButtonSubscriptionOverview: {AR: "📋 نظرة الاشتراكات", EN: "📋 Subscription Overview"},
 	ButtonRevenue:              {AR: "💰 الإيرادات", EN: "💰 Revenue"},
@@ -52,6 +59,7 @@ var buttons = map[Key]map[Lang]string{
 	ButtonSettings:             {AR: "⚙️ الإعدادات", EN: "⚙️ Settings"},
 	ButtonVideos:               {AR: "🎬 تحديث فيديوهات الشرح", EN: "🎬 Update Guide Videos"},
 	ButtonSubscriptionOptions:  {AR: "🔄 تحديث خيارات الاشتراك", EN: "🔄 Update Subscription Options"},
+	ButtonManualLinks:          {AR: "🔗 روابط البيع اليدوي", EN: "🔗 Manual Sale Links"},
 	ButtonLanguages:            {AR: "🌐 اللغات", EN: "🌐 Languages"},
 	ButtonGuidedImages:         {AR: "🖼️ الصور الإرشادية", EN: "🖼️ Guided Images"},
 	ButtonArabic:               {AR: "🇸🇦 العربية", EN: "🇸🇦 Arabic"},
