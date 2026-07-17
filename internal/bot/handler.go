@@ -228,7 +228,6 @@ func (a *App) handleMessage(ctx context.Context, b *tgbot.Bot, update *models.Up
 		}
 	}
 
-	a.sendPromo(ctx, update.Message.Chat.ID, user.ID, lang)
 }
 
 func (a *App) handleChatJoinRequest(ctx context.Context, request *models.ChatJoinRequest) {
