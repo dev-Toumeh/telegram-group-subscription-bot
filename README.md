@@ -1,28 +1,243 @@
-# Telegram Subscription Bot
+# Group Subscription Telegram Bot
 
-Production and demo are separate binaries and databases. Copy the matching
-`.env.*.example` file to `.env.production` or `.env.demo`, then set its values.
+Telegram bot for managing paid group subscriptions, payment verification, invite links, translations, and administrative settings.
 
-## Build
+## Requirements
+
+### Software
+
+- Go 1.22.1 or newer
+- Git
+- Air for development
+
+Check the installed Go version:
 
 ```bash
-make build-prod
-make build-demo
+go version
 ```
 
-## Demo deployment
+Install Air:
 
-Copy `bot-demo` and `.env.demo` to the host. Set the absolute server paths for
-`DEMO_TEMPLATE_DB_PATH` and `DEMO_SESSIONS_DIR` in `.env.demo`. The bot creates
-the empty demo template database automatically on its first start.
+```bash
+go install github.com/air-verse/air@latest
+```
 
-The demo bot needs its own bot token and its own private channel. Make it a
-channel admin with permission to create invite links and ban members.
+Check the Air installation:
 
-Every user receives an isolated SQLite session. A fake Gift Card or Telegram
-Stars confirmation grants a one-use link to the demo channel. After
-`DEMO_SESSION_TTL` (five minutes by default), the link is revoked, the user is
-removed from the demo channel, and the session database is deleted.
+```bash
+air -v
+```
 
-TON is development-only. It is hidden unless `DEV_ENABLE_TON=true`, and it
-must remain false in production and demo configuration.
+### Telegram
+
+The application requires:
+
+- A Telegram bot token from BotFather
+- The Telegram user ID of the bot owner
+- The private channel ID
+- The bot added as an administrator of the private channel
+
+### Google Cloud Translation
+
+Google Cloud Translation is used to translate descriptions managed through the bot's administration interface.
+
+The application requires:
+
+- A Google Cloud project
+- The Cloud Translation API enabled in that project
+- A service account with translation access
+- A downloaded service-account JSON credential file
+
+### Environment configuration
+
+The `.env` file contains application and external-service configuration:
+
+```env
+# Telegram
+BOT_TOKEN=
+OWNER_ID=
+PRIVATE_CHANNEL_ID=
+
+# Application
+DATABASE_PATH=./data/bot.db
+DEFAULT_LANGUAGE=en
+DEBUG_LOG=false
+
+# Binance API
+BINANCE_API_KEY=
+BINANCE_API_SECRET=
+
+# Google Cloud Translation
+GOOGLE_CLOUD_PROJECT=
+GOOGLE_APPLICATION_CREDENTIALS=
+```
+
+`GOOGLE_APPLICATION_CREDENTIALS` must contain the absolute path to the Google service-account JSON file.
+
+
+## Development
+
+Development uses the files under `devtools`:
+
+```text
+devtools/
+├── .air.toml
+├── .env
+├── .env.example
+├── data/
+└── tmp/
+```
+
+Download the Go dependencies from the repository root:
+
+```bash
+go mod download
+```
+
+Create the development environment file:
+
+```bash
+cp devtools/.env.example devtools/.env
+```
+
+Add the development configuration to `devtools/.env`, then enter the development directory:
+
+```bash
+cd devtools
+```
+
+Start the application with Air:
+
+```bash
+air
+```
+
+Air reads `devtools/.air.toml`, loads `devtools/.env`, watches the Go source files, recompiles the application, and restarts it after source changes. The temporary development executable is stored under `devtools/tmp`.
+
+### Development without Air
+
+The application can also be run directly with Go. From the `devtools` directory, load the development environment and start the application:
+
+```bash
+set -a
+source .env
+set +a
+go run ../cmd/bot
+```
+
+Running from `devtools` keeps the relative database and log paths under `devtools/data`.
+
+Without Air, stop the application with `Ctrl+C` and run the command again after changing the source code.
+
+Run the tests from the repository root:
+
+```bash
+go test ./...
+```
+
+## Production
+
+### Compile the application
+
+Run the tests from the repository root:
+
+```bash
+go test ./...
+```
+
+Compile the production executable:
+
+```bash
+CGO_ENABLED=0 go build \
+  -trimpath \
+  -ldflags="-s -w" \
+  -o group-subscription-bot \
+  ./cmd/bot
+```
+
+This creates the executable:
+
+```text
+group-subscription-bot
+```
+
+### Production directory
+
+The production directory must contain:
+
+```text
+group-subscription-bot/
+├── group-subscription-bot
+├── .env
+└── data/
+    └── bot.db
+```
+
+Place the compiled executable and production `.env` in this directory. Place the populated SQLite database at the location configured by `DATABASE_PATH`.
+
+The executable, `.env`, and SQLite database are separate files. Compiling the application does not include the configuration or database inside the executable.
+
+### Run the compiled application manually
+
+Enter the production directory, load `.env`, and start the executable:
+
+```bash
+cd <production-directory>
+set -a
+source .env
+set +a
+./group-subscription-bot
+```
+
+### Run with systemd
+
+Create `/etc/systemd/system/group-subscription-bot.service` and replace `<USER>`, `<GROUP>`, and `<APP_DIR>` with the production values:
+
+```ini
+[Unit]
+Description=Group Subscription Telegram Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=<USER>
+Group=<GROUP>
+WorkingDirectory=<APP_DIR>
+EnvironmentFile=<APP_DIR>/.env
+ExecStart=<APP_DIR>/group-subscription-bot
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=20
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Load systemd and start the application:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now group-subscription-bot.service
+```
+
+Check the service status:
+
+```bash
+systemctl status group-subscription-bot.service
+```
+
+Follow the application logs:
+
+```bash
+journalctl -u group-subscription-bot.service -f
+```
+
+Restart the service after installing a newly compiled executable:
+
+```bash
+sudo systemctl restart group-subscription-bot.service
+```
