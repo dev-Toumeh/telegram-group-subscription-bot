@@ -6,14 +6,8 @@ GOCACHE := /tmp/group-subscription-go-cache
 test:
 	GOCACHE=$(GOCACHE) $(GO) test ./...
 
-build-prod:
-	GOCACHE=$(GOCACHE) $(GO) build -o bot ./cmd/bot
-
 build-demo:
-	GOCACHE=$(GOCACHE) $(GO) build -o ../demo/bot-demo ./cmd/demo
-
-run-prod:
-	GOCACHE=$(GOCACHE) $(GO) run ./cmd/bot
+	GOCACHE=$(GOCACHE) $(GO) build -o ./app/bot-demo ./cmd/demo
 
 run-demo:
 	GOCACHE=$(GOCACHE) $(GO) run ./cmd/demo

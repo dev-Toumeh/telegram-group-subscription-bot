@@ -68,6 +68,10 @@ func NewApp(ctx context.Context) (*App, error) {
 		tgbot.WithAllowedUpdates(tgbot.AllowedUpdates{"message", "callback_query"}),
 		tgbot.WithDefaultHandler(app.handleUpdate),
 		tgbot.WithCallbackQueryDataHandler("demo:", tgbot.MatchTypePrefix, app.handleCallback),
+		tgbot.WithCallbackQueryDataHandler("plan:", tgbot.MatchTypePrefix, app.handleCallback),
+		tgbot.WithCallbackQueryDataHandler("admin:", tgbot.MatchTypePrefix, app.handleCallback),
+		tgbot.WithCallbackQueryDataHandler("menu:", tgbot.MatchTypePrefix, app.handleCallback),
+		tgbot.WithCallbackQueryDataHandler("payment:", tgbot.MatchTypePrefix, app.handleCallback),
 	)
 	if err != nil {
 		return nil, err
