@@ -245,7 +245,11 @@ func (a *App) handleChatJoinRequest(ctx context.Context, request *models.ChatJoi
 		return
 	}
 	if !ok {
-		log.Printf("[MEMBERSHIP] join_request ignored user=%d username=%s chat=%d invite=%q reason=not_recovery", request.From.ID, request.From.Username, request.Chat.ID, inviteLink)
+		_, declineErr := a.bot.DeclineChatJoinRequest(ctx, &tgbot.DeclineChatJoinRequestParams{
+			ChatID: request.Chat.ID,
+			UserID: request.From.ID,
+		})
+		log.Printf("[MEMBERSHIP] join_request declined user=%d username=%s chat=%d invite=%q reason=not_recovery error=%v", request.From.ID, request.From.Username, request.Chat.ID, inviteLink, declineErr)
 		return
 	}
 	if recovery.UsedAt != "" || request.From.ID != recovery.UserID {
