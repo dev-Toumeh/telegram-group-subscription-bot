@@ -1,10 +1,10 @@
 root = ".."
 tmp_dir = "tmp"
-env_files = [".env"]
+env_files = ["devtools/.env"]
 
 [build]
 cmd = "go build -o ./tmp/bot ../cmd/bot"
-entrypoint = ["sh", "-c", "cd .. && exec ./devtools/tmp/bot"]
+entrypoint = ["sh", "-c", "cd devtools && set -a && . ./.env && set +a && exec ./tmp/bot"]
 include_ext = ["go"]
 exclude_dir = ["tmp", "devtools/tmp", "data", "binance-gift-test"]
 exclude_file = []

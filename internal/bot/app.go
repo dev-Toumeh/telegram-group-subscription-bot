@@ -1,7 +1,6 @@
 package bot
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -14,7 +13,6 @@ import (
 
 	tgbot "github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
-	"github.com/joho/godotenv"
 
 	"wiki-subscription/internal/analytics"
 	"wiki-subscription/internal/db"
@@ -68,8 +66,6 @@ type App struct {
 }
 
 func NewApp(ctx context.Context) (*App, error) {
-	_ = godotenv.Load()
-
 	cfg, err := loadConfig()
 	if err != nil {
 		return nil, err
@@ -245,42 +241,20 @@ func loadConfig() (Config, error) {
 	}
 
 	cfg := Config{
-		Token:             os.Getenv("BOT_TOKEN"),
-		PrivateChannelID:  os.Getenv("PRIVATE_CHANNEL_ID"),
-		OwnerID:           ownerID,
-		DefaultLanguage:   strings.ToLower(defaultString(os.Getenv("DEFAULT_LANGUAGE"), "ar")),
-		DatabasePath:      defaultString(os.Getenv("DATABASE_PATH"), "./data/bot.db"),
-		BinanceAPIKey:     os.Getenv("BINANCE_API_KEY"),
-		BinanceAPISecret:  os.Getenv("BINANCE_API_SECRET"),
-		Plan1MUSDC:        os.Getenv("PLAN_1M_USDC"),
-		Plan3MUSDC:        os.Getenv("PLAN_3M_USDC"),
-		Plan6MUSDC:        os.Getenv("PLAN_6M_USDC"),
-		Plan1MTON:         os.Getenv("PLAN_1M_TON"),
-		Plan3MTON:         os.Getenv("PLAN_3M_TON"),
-		Plan6MTON:         os.Getenv("PLAN_6M_TON"),
-		Plan1MStars:       os.Getenv("PLAN_1M_STARS"),
-		Plan3MStars:       os.Getenv("PLAN_3M_STARS"),
-		Plan6MStars:       os.Getenv("PLAN_6M_STARS"),
-		TONReceiveAddress: os.Getenv("TON_RECEIVE_ADDRESS"),
-		TONAPIKey:         os.Getenv("TON_API_KEY"),
-		TONAPIBaseURL:     os.Getenv("TON_API_BASE_URL"),
-		GiftStoreLink:     os.Getenv("GIFT_STORE_LINK"),
-		PlanGiftStoreLinks: map[string]string{
-			"1m": os.Getenv("PLAN_1M_GIFT_STORE_LINK"),
-			"3m": os.Getenv("PLAN_3M_GIFT_STORE_LINK"),
-			"6m": os.Getenv("PLAN_6M_GIFT_STORE_LINK"),
-		},
-		PlanPurchaseVideos: map[string]string{
-			"1m": os.Getenv("PLAN_1M_PURCHASE_VIDEO_FILE_ID"),
-			"3m": os.Getenv("PLAN_3M_PURCHASE_VIDEO_FILE_ID"),
-			"6m": os.Getenv("PLAN_6M_PURCHASE_VIDEO_FILE_ID"),
-		},
-		PromoVideoFileID:    os.Getenv("PROMO_VIDEO_FILE_ID"),
-		PurchaseVideoFileID: os.Getenv("PURCHASE_VIDEO_FILE_ID"),
-		VerificationImageID: os.Getenv("VERIFICATION_CODE_IMAGE_FILE_ID"),
-		GiftCodeImageID:     os.Getenv("GIFT_CODE_IMAGE_FILE_ID"),
-		GoogleCloudProject:  os.Getenv("GOOGLE_CLOUD_PROJECT"),
-		DebugLog:            parseBool(os.Getenv("DEBUG_LOG")),
+		Token:              os.Getenv("BOT_TOKEN"),
+		PrivateChannelID:   os.Getenv("PRIVATE_CHANNEL_ID"),
+		OwnerID:            ownerID,
+		DefaultLanguage:    strings.ToLower(defaultString(os.Getenv("DEFAULT_LANGUAGE"), "ar")),
+		DatabasePath:       defaultString(os.Getenv("DATABASE_PATH"), "./data/bot.db"),
+		BinanceAPIKey:      os.Getenv("BINANCE_API_KEY"),
+		BinanceAPISecret:   os.Getenv("BINANCE_API_SECRET"),
+		TONReceiveAddress:  os.Getenv("TON_RECEIVE_ADDRESS"),
+		TONAPIKey:          os.Getenv("TON_API_KEY"),
+		TONAPIBaseURL:      os.Getenv("TON_API_BASE_URL"),
+		PlanGiftStoreLinks: make(map[string]string),
+		PlanPurchaseVideos: make(map[string]string),
+		GoogleCloudProject: os.Getenv("GOOGLE_CLOUD_PROJECT"),
+		DebugLog:           parseBool(os.Getenv("DEBUG_LOG")),
 	}
 
 	if cfg.Token == "" {
@@ -291,54 +265,54 @@ func loadConfig() (Config, error) {
 
 func loadRuntimeSettings(ctx context.Context, database *db.DB, cfg *Config) error {
 	var err error
-	if cfg.Plan1MUSDC, err = database.Setting(ctx, "plan_1m_usdc", cfg.Plan1MUSDC); err != nil {
+	if cfg.Plan1MUSDC, err = database.Setting(ctx, "plan_1m_usdc", ""); err != nil {
 		return err
 	}
-	if cfg.Plan3MUSDC, err = database.Setting(ctx, "plan_3m_usdc", cfg.Plan3MUSDC); err != nil {
+	if cfg.Plan3MUSDC, err = database.Setting(ctx, "plan_3m_usdc", ""); err != nil {
 		return err
 	}
-	if cfg.Plan6MUSDC, err = database.Setting(ctx, "plan_6m_usdc", cfg.Plan6MUSDC); err != nil {
+	if cfg.Plan6MUSDC, err = database.Setting(ctx, "plan_6m_usdc", ""); err != nil {
 		return err
 	}
-	if cfg.Plan1MTON, err = database.Setting(ctx, "plan_1m_ton", cfg.Plan1MTON); err != nil {
+	if cfg.Plan1MTON, err = database.Setting(ctx, "plan_1m_ton", ""); err != nil {
 		return err
 	}
-	if cfg.Plan3MTON, err = database.Setting(ctx, "plan_3m_ton", cfg.Plan3MTON); err != nil {
+	if cfg.Plan3MTON, err = database.Setting(ctx, "plan_3m_ton", ""); err != nil {
 		return err
 	}
-	if cfg.Plan6MTON, err = database.Setting(ctx, "plan_6m_ton", cfg.Plan6MTON); err != nil {
+	if cfg.Plan6MTON, err = database.Setting(ctx, "plan_6m_ton", ""); err != nil {
 		return err
 	}
-	if cfg.Plan1MStars, err = database.Setting(ctx, "plan_1m_stars", cfg.Plan1MStars); err != nil {
+	if cfg.Plan1MStars, err = database.Setting(ctx, "plan_1m_stars", ""); err != nil {
 		return err
 	}
-	if cfg.Plan3MStars, err = database.Setting(ctx, "plan_3m_stars", cfg.Plan3MStars); err != nil {
+	if cfg.Plan3MStars, err = database.Setting(ctx, "plan_3m_stars", ""); err != nil {
 		return err
 	}
-	if cfg.Plan6MStars, err = database.Setting(ctx, "plan_6m_stars", cfg.Plan6MStars); err != nil {
+	if cfg.Plan6MStars, err = database.Setting(ctx, "plan_6m_stars", ""); err != nil {
 		return err
 	}
-	if cfg.GiftStoreLink, err = database.Setting(ctx, "gift_store_link", cfg.GiftStoreLink); err != nil {
+	if cfg.GiftStoreLink, err = database.Setting(ctx, "gift_store_link", ""); err != nil {
 		return err
 	}
 	for _, slug := range []string{"1m", "3m", "6m"} {
-		if cfg.PlanGiftStoreLinks[slug], err = database.Setting(ctx, planSettingKey(slug, "gift_store_link"), cfg.PlanGiftStoreLinks[slug]); err != nil {
+		if cfg.PlanGiftStoreLinks[slug], err = database.Setting(ctx, planSettingKey(slug, "gift_store_link"), ""); err != nil {
 			return err
 		}
-		if cfg.PlanPurchaseVideos[slug], err = database.Setting(ctx, planSettingKey(slug, "purchase_video"), cfg.PlanPurchaseVideos[slug]); err != nil {
+		if cfg.PlanPurchaseVideos[slug], err = database.Setting(ctx, planSettingKey(slug, "purchase_video"), ""); err != nil {
 			return err
 		}
 	}
-	if cfg.PromoVideoFileID, err = database.Setting(ctx, "promotional_video", cfg.PromoVideoFileID); err != nil {
+	if cfg.PromoVideoFileID, err = database.Setting(ctx, "promotional_video", ""); err != nil {
 		return err
 	}
-	if cfg.PurchaseVideoFileID, err = database.Setting(ctx, "purchase_video", cfg.PurchaseVideoFileID); err != nil {
+	if cfg.PurchaseVideoFileID, err = database.Setting(ctx, "purchase_video", ""); err != nil {
 		return err
 	}
-	if cfg.VerificationImageID, err = database.Setting(ctx, "verification_code_image", cfg.VerificationImageID); err != nil {
+	if cfg.VerificationImageID, err = database.Setting(ctx, "verification_code_image", ""); err != nil {
 		return err
 	}
-	if cfg.GiftCodeImageID, err = database.Setting(ctx, "gift_code_image", cfg.GiftCodeImageID); err != nil {
+	if cfg.GiftCodeImageID, err = database.Setting(ctx, "gift_code_image", ""); err != nil {
 		return err
 	}
 	return nil
@@ -528,10 +502,10 @@ func (a *App) setImageSetting(ctx context.Context, key, fileID string) error {
 	switch key {
 	case "verification_code_image":
 		a.cfg.VerificationImageID = fileID
-		return updateEnvValue(".env", "VERIFICATION_CODE_IMAGE_FILE_ID", fileID)
+		return nil
 	case "gift_code_image":
 		a.cfg.GiftCodeImageID = fileID
-		return updateEnvValue(".env", "GIFT_CODE_IMAGE_FILE_ID", fileID)
+		return nil
 	default:
 		return nil
 	}
@@ -586,31 +560,4 @@ func (a *App) setSubscriptionOption(ctx context.Context, key, value string) erro
 
 func planSettingKey(slug, field string) string {
 	return "plan_" + strings.TrimSuffix(slug, "m") + "m_" + field
-}
-
-func updateEnvValue(path, key, value string) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-
-	var lines []string
-	found := false
-	scanner := bufio.NewScanner(strings.NewReader(string(data)))
-	for scanner.Scan() {
-		line := scanner.Text()
-		if strings.HasPrefix(line, key+"=") {
-			lines = append(lines, key+"="+value)
-			found = true
-			continue
-		}
-		lines = append(lines, line)
-	}
-	if err := scanner.Err(); err != nil {
-		return err
-	}
-	if !found {
-		lines = append(lines, key+"="+value)
-	}
-	return os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
 }
