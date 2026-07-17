@@ -15,7 +15,21 @@ func planKeyboard(lang string, activeSubscription bool) models.ReplyMarkup {
 	if activeSubscription {
 		keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonManageSubscription), CallbackData: "menu:subscription"}})
 	}
+	keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonSettings), CallbackData: "menu:settings"}})
 	return &models.InlineKeyboardMarkup{InlineKeyboard: keyboard}
+}
+
+func userSettingsKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonLanguages), CallbackData: "menu:settings:language"}},
+			{{Text: text.Button(lang, text.ButtonMainMenu), CallbackData: "menu:main"}},
+		},
+	}
+}
+
+func userLanguageKeyboard(lang string) models.ReplyMarkup {
+	return languageSelectionKeyboard("menu:settings:language:", "menu:settings", lang)
 }
 
 func manageSubscriptionKeyboard(lang string) models.ReplyMarkup {
@@ -164,16 +178,16 @@ func planOptionPromptKeyboard(lang, slug string) models.ReplyMarkup {
 }
 
 func languageKeyboard(lang string) models.ReplyMarkup {
-	return &models.InlineKeyboardMarkup{
-		InlineKeyboard: [][]models.InlineKeyboardButton{
-			{
-				{Text: text.Button(lang, text.ButtonArabic), CallbackData: "admin:language:ar"},
-				{Text: text.Button(lang, text.ButtonEnglish), CallbackData: "admin:language:en"},
-			},
-			{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:settings"}},
-			{{Text: text.Button(lang, text.ButtonAdminMenu), CallbackData: "admin:menu"}},
-		},
-	}
+	return languageSelectionKeyboard("admin:language:", "admin:settings", lang)
+}
+
+func languageSelectionKeyboard(prefix, backCallback, lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
+		{{Text: "English 🇬🇧", CallbackData: prefix + "en"}, {Text: "Deutsch 🇩🇪", CallbackData: prefix + "de"}},
+		{{Text: "العربية 🇸🇦", CallbackData: prefix + "ar"}, {Text: "Español 🇪🇸", CallbackData: prefix + "es"}},
+		{{Text: "Français 🇫🇷", CallbackData: prefix + "fr"}},
+		{{Text: text.Button(lang, text.ButtonBack), CallbackData: backCallback}},
+	}}
 }
 
 func settingsKeyboard(lang string) models.ReplyMarkup {

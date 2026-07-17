@@ -158,17 +158,25 @@ func (a *App) handleMessage(ctx context.Context, b *tgbot.Bot, update *models.Up
 		if pending, _ := a.pendingTextKey(ctx, user.ID); pending != "" {
 			value := strings.TrimSpace(update.Message.Text)
 			if err := a.savePendingTextSetting(ctx, pending, value); err != nil {
-				a.sendText(ctx, update.Message.Chat.ID, err.Error(), adminReturnKeyboard(lang))
+				message := err.Error()
+				if isLocalizedDescriptionKey(pending) {
+					message = text.Message(lang, text.MessageDescriptionTranslationFailed)
+				}
+				a.sendText(ctx, update.Message.Chat.ID, message, adminReturnKeyboard(lang))
 				return
 			}
 			_ = a.setPendingTextKey(ctx, user.ID, "")
 			if slug, ok := planSubscriptionOptionSlug(pending); ok {
-				a.sendApprovalMarkup(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageSubscriptionOptionSaved), 4*time.Second)
+				approval := text.Message(lang, text.MessageSubscriptionOptionSaved)
+				if isLocalizedDescriptionKey(pending) {
+					approval = text.Message(lang, text.MessageDescriptionTranslated)
+				}
+				a.sendApprovalMarkup(ctx, update.Message.Chat.ID, approval, 4*time.Second)
 				a.sendText(ctx, update.Message.Chat.ID, a.planSubscriptionOptionsText(lang, slug), planSubscriptionOptionsKeyboard(lang, slug))
 				return
 			}
 			if pending == "landing_page_description" {
-				a.sendApprovalMarkup(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageSubscriptionOptionSaved), 4*time.Second)
+				a.sendApprovalMarkup(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageDescriptionTranslated), 4*time.Second)
 				a.sendText(ctx, update.Message.Chat.ID, text.Message(lang, text.MessageLandingPageTitle), landingPageKeyboard(lang))
 				return
 			}
@@ -611,14 +619,29 @@ func (a *App) handleMenuCallback(ctx context.Context, b *tgbot.Bot, update *mode
 
 	user := &update.CallbackQuery.From
 	lang := a.langFor(ctx, user)
-	switch update.CallbackQuery.Data {
-	case "menu:main":
+	data := update.CallbackQuery.Data
+	switch {
+	case data == "menu:main":
 		_ = a.db.ClearPaymentAttempt(ctx, user.ID)
 		a.replaceWithPromo(ctx, update.CallbackQuery.Message.Message.Chat.ID, update.CallbackQuery.Message.Message.ID, user.ID, lang)
-	case "menu:subscription":
+	case data == "menu:subscription":
 		a.showSubscriptionPanel(ctx, update.CallbackQuery.Message.Message.Chat.ID, update.CallbackQuery.Message.Message.ID, user.ID, lang)
-	case "menu:subscription:join", "menu:subscription:open":
+	case data == "menu:subscription:join" || data == "menu:subscription:open":
 		a.requestSubscriptionJoinLink(ctx, update.CallbackQuery.Message.Message.Chat.ID, update.CallbackQuery.Message.Message.ID, user.ID, lang)
+	case data == "menu:settings":
+		a.replaceSubscriberSurface(ctx, update.CallbackQuery.Message.Message.Chat.ID, update.CallbackQuery.Message.Message.ID, text.Message(lang, text.MessageSettingsTitle), userSettingsKeyboard(lang))
+	case data == "menu:settings:language":
+		a.replaceSubscriberSurface(ctx, update.CallbackQuery.Message.Message.Chat.ID, update.CallbackQuery.Message.Message.ID, text.Message(lang, text.MessageLanguagesTitle), userLanguageKeyboard(lang))
+	case strings.HasPrefix(data, "menu:settings:language:"):
+		selected := strings.TrimPrefix(data, "menu:settings:language:")
+		if text.IsSupported(selected) {
+			if err := a.db.SetUserLanguage(ctx, user.ID, selected); err != nil {
+				log.Printf("[LANGUAGE] save_error user=%d language=%s error=%v", user.ID, selected, err)
+			} else {
+				lang = selected
+				a.replaceSubscriberSurface(ctx, update.CallbackQuery.Message.Message.Chat.ID, update.CallbackQuery.Message.Message.ID, text.Message(lang, text.MessageLanguageUpdated), userSettingsKeyboard(lang))
+			}
+		}
 	}
 
 	_, err := b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{
@@ -1301,12 +1324,16 @@ func (a *App) handleAdminCallback(ctx context.Context, b *tgbot.Bot, update *mod
 		_ = a.clearAdminPending(ctx, user.ID)
 		_ = a.setPendingImageKey(ctx, user.ID, "gift_code_image")
 		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendGiftCodeImage), cancelAdminFlowKeyboard(lang))
-	case data == "admin:language:ar":
-		_ = a.db.SetDefaultLanguage(ctx, "ar")
-		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageLanguageUpdatedAR), adminReturnKeyboard(lang))
-	case data == "admin:language:en":
-		_ = a.db.SetDefaultLanguage(ctx, "en")
-		a.replaceAdminText(ctx, chatID, messageID, text.Message("en", text.MessageLanguageUpdatedEN), adminReturnKeyboard("en"))
+	case strings.HasPrefix(data, "admin:language:"):
+		selected := strings.TrimPrefix(data, "admin:language:")
+		if text.IsSupported(selected) {
+			if err := a.db.SetUserLanguage(ctx, user.ID, selected); err != nil {
+				log.Printf("[LANGUAGE] save_error user=%d language=%s error=%v", user.ID, selected, err)
+			} else {
+				lang = selected
+				a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageLanguageUpdated), settingsKeyboard(lang))
+			}
+		}
 	case data == "admin:video:promo":
 		_ = a.setPendingVideoKey(ctx, user.ID, "promotional_video")
 		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPromoVideo), cancelAdminFlowKeyboard(lang))
@@ -1379,10 +1406,12 @@ func (a *App) savePendingTextSetting(ctx context.Context, key, value string) err
 		if strings.TrimSpace(value) == "" {
 			return fmt.Errorf("description cannot be empty")
 		}
+		return a.saveLocalizedDescription(ctx, key, value)
 	case "landing_page_description":
 		if strings.TrimSpace(value) == "" {
 			return fmt.Errorf("description cannot be empty")
 		}
+		return a.saveLocalizedDescription(ctx, key, value)
 	default:
 		return fmt.Errorf("unknown setting")
 	}
@@ -1418,7 +1447,7 @@ func (a *App) giftCardPurchaseText(ctx context.Context, lang, slug, amount strin
 }
 
 func (a *App) planGiftCardDescription(ctx context.Context, lang, slug string) string {
-	value, err := a.db.Setting(ctx, planSettingKey(slug, "gift_card_description"), text.Message(lang, text.MessageGiftCardDescription))
+	value, err := a.db.LocalizedSetting(ctx, planSettingKey(slug, "gift_card_description"), lang, text.Message(lang, text.MessageGiftCardDescription))
 	if err != nil || strings.TrimSpace(value) == "" {
 		return text.Message(lang, text.MessageGiftCardDescription)
 	}
@@ -1430,7 +1459,7 @@ func (a *App) landingPageDescriptionPromptText(ctx context.Context, lang string)
 }
 
 func (a *App) landingPageDescription(ctx context.Context, lang string) string {
-	value, err := a.db.Setting(ctx, "landing_page_description", text.Message(lang, text.MessagePromoDescription))
+	value, err := a.db.LocalizedSetting(ctx, "landing_page_description", lang, text.Message(lang, text.MessagePromoDescription))
 	if err != nil || strings.TrimSpace(value) == "" {
 		return text.Message(lang, text.MessagePromoDescription)
 	}

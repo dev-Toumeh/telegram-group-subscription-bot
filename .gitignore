@@ -1,10 +1,6 @@
 .env
 *.log
 data/
-binance-gift-test/.env
-binance-gift-test/.codex
-binance-gift-test/venv/
-binance-gift-test/__pycache__/
 tmp/
 *.db
 devtools/internal/

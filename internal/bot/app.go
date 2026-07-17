@@ -21,6 +21,7 @@ import (
 	"wiki-subscription/internal/payment"
 	"wiki-subscription/internal/subscription"
 	"wiki-subscription/internal/text"
+	descriptiontranslation "wiki-subscription/internal/translation"
 )
 
 type Config struct {
@@ -50,18 +51,20 @@ type Config struct {
 	PurchaseVideoFileID string
 	VerificationImageID string
 	GiftCodeImageID     string
+	GoogleCloudProject  string
 	DebugLog            bool
 }
 
 type App struct {
-	cfg       Config
-	db        *db.DB
-	bot       *tgbot.Bot
-	analytics *analytics.Service
-	payment   *payment.LinkService
-	flow      *payment.FlowService
-	plans     *subscription.Catalog
-	ton       *payment.TONClient
+	cfg        Config
+	db         *db.DB
+	bot        *tgbot.Bot
+	analytics  *analytics.Service
+	payment    *payment.LinkService
+	flow       *payment.FlowService
+	plans      *subscription.Catalog
+	ton        *payment.TONClient
+	translator descriptiontranslation.Service
 }
 
 func NewApp(ctx context.Context) (*App, error) {
@@ -78,9 +81,6 @@ func NewApp(ctx context.Context) (*App, error) {
 		return nil, err
 	}
 
-	if err := database.SetDefaultLanguage(ctx, cfg.DefaultLanguage); err != nil {
-		return nil, err
-	}
 	if err := loadRuntimeSettings(ctx, database, &cfg); err != nil {
 		return nil, err
 	}
@@ -95,10 +95,23 @@ func NewApp(ctx context.Context) (*App, error) {
 		payment:   payment.NewLinkService(cfg.PrivateChannelID),
 		ton:       payment.NewTONClient(cfg.TONAPIBaseURL, cfg.TONAPIKey),
 	}
+	if strings.TrimSpace(cfg.GoogleCloudProject) != "" {
+		translator, translationErr := descriptiontranslation.NewGoogleService(ctx, cfg.GoogleCloudProject)
+		if translationErr != nil {
+			log.Printf("[TRANSLATION] client_unavailable error=%v", translationErr)
+		} else {
+			app.translator = translator
+		}
+	} else {
+		log.Printf("[TRANSLATION] disabled reason=GOOGLE_CLOUD_PROJECT_missing")
+	}
 	plans := subscription.NewCatalogWithPayments(cfg.Plan1MUSDC, cfg.Plan3MUSDC, cfg.Plan6MUSDC, cfg.Plan1MTON, cfg.Plan3MTON, cfg.Plan6MTON, cfg.Plan1MStars, cfg.Plan3MStars, cfg.Plan6MStars)
 	app.plans = plans
 	binance := payment.NewBinanceClient(cfg.BinanceAPIKey, cfg.BinanceAPISecret, cfg.DebugLog)
 	app.flow = payment.NewFlowService(database, binance, app.payment, plans)
+	if err := app.migrateLocalizedDescriptions(ctx); err != nil {
+		log.Printf("[TRANSLATION] startup_migration_incomplete error=%v", err)
+	}
 
 	opts := []tgbot.Option{
 		tgbot.WithAllowedUpdates(tgbot.AllowedUpdates{"message", "callback_query", "pre_checkout_query", "my_chat_member", "chat_member", "chat_join_request"}),
@@ -132,6 +145,9 @@ func NewApp(ctx context.Context) (*App, error) {
 
 func (a *App) Run(ctx context.Context) error {
 	defer a.db.Close()
+	if a.translator != nil {
+		defer a.translator.Close()
+	}
 	log.Printf("[APP] starting bot debug_log=%v database=%s private_channel_configured=%v binance_configured=%v", a.cfg.DebugLog, a.cfg.DatabasePath, strings.TrimSpace(a.cfg.PrivateChannelID) != "", strings.TrimSpace(a.cfg.BinanceAPIKey) != "" && strings.TrimSpace(a.cfg.BinanceAPISecret) != "")
 	go a.runExpiredSubscriptionCleanup(ctx)
 	a.bot.Start(ctx)
@@ -210,7 +226,7 @@ func (a *App) cleanupExpiredSubscriptions(ctx context.Context) {
 			continue
 		}
 
-		message := "your subscription was finished you have been removed from the group, thx for your support"
+		message := text.Message(a.langForUserID(ctx, subscription.UserID), text.MessageSubscriptionExpired)
 		if _, err := a.bot.SendMessage(ctx, &tgbot.SendMessageParams{
 			ChatID: subscription.UserID,
 			Text:   message,
@@ -263,6 +279,7 @@ func loadConfig() (Config, error) {
 		PurchaseVideoFileID: os.Getenv("PURCHASE_VIDEO_FILE_ID"),
 		VerificationImageID: os.Getenv("VERIFICATION_CODE_IMAGE_FILE_ID"),
 		GiftCodeImageID:     os.Getenv("GIFT_CODE_IMAGE_FILE_ID"),
+		GoogleCloudProject:  os.Getenv("GOOGLE_CLOUD_PROJECT"),
 		DebugLog:            parseBool(os.Getenv("DEBUG_LOG")),
 	}
 
@@ -417,14 +434,26 @@ func isImportantLogLine(line string) bool {
 }
 
 func (a *App) langFor(ctx context.Context, user *models.User) string {
-	stored, err := a.db.DefaultLanguage(ctx, a.cfg.DefaultLanguage)
-	if err == nil && stored != "" {
-		return stored
+	if user != nil {
+		stored, err := a.db.UserLanguage(ctx, user.ID)
+		if err != nil {
+			log.Printf("[LANGUAGE] lookup_error user=%d error=%v", user.ID, err)
+		} else if text.IsSupported(stored) {
+			return strings.ToLower(strings.TrimSpace(stored))
+		}
+		return text.ResolveTelegramLanguage(user.LanguageCode, a.cfg.DefaultLanguage)
 	}
-	if user != nil && strings.HasPrefix(strings.ToLower(user.LanguageCode), "en") {
-		return string(text.EN)
+	return text.ResolveTelegramLanguage("", a.cfg.DefaultLanguage)
+}
+
+func (a *App) langForUserID(ctx context.Context, userID int64) string {
+	stored, err := a.db.UserLanguage(ctx, userID)
+	if err != nil {
+		log.Printf("[LANGUAGE] lookup_error user=%d error=%v", userID, err)
+	} else if text.IsSupported(stored) {
+		return strings.ToLower(strings.TrimSpace(stored))
 	}
-	return a.cfg.DefaultLanguage
+	return text.ResolveTelegramLanguage("", a.cfg.DefaultLanguage)
 }
 
 func (a *App) isAdmin(user *models.User) bool {

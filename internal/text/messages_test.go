@@ -5,6 +5,23 @@ import (
 	"testing"
 )
 
+func TestEveryBuiltInTextHasEverySupportedLanguage(t *testing.T) {
+	for key, values := range buttons {
+		for _, lang := range supportedLanguages {
+			if strings.TrimSpace(values[lang]) == "" {
+				t.Fatalf("button %q is missing %q", key, lang)
+			}
+		}
+	}
+	for key, values := range messages {
+		for _, lang := range supportedLanguages {
+			if strings.TrimSpace(values[lang]) == "" {
+				t.Fatalf("message %q is missing %q", key, lang)
+			}
+		}
+	}
+}
+
 func TestInvalidVerificationMessageDoesNotShowGiftCodeExample(t *testing.T) {
 	message := Message("ar", MessageVerificationCodeInvalid)
 

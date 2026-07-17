@@ -18,7 +18,7 @@ func asInlineKeyboard(t *testing.T, markup models.ReplyMarkup) *models.InlineKey
 func TestPlanKeyboardHidesSubscriptionManagementWithoutActiveSubscription(t *testing.T) {
 	keyboard := asInlineKeyboard(t, planKeyboard("en", false))
 
-	want := []string{"plan:1m", "plan:3m", "plan:6m"}
+	want := []string{"plan:1m", "plan:3m", "plan:6m", "menu:settings"}
 	if len(keyboard.InlineKeyboard) != len(want) {
 		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
 	}
@@ -32,7 +32,7 @@ func TestPlanKeyboardHidesSubscriptionManagementWithoutActiveSubscription(t *tes
 func TestPlanKeyboardShowsSubscriptionManagementForActiveSubscriber(t *testing.T) {
 	keyboard := asInlineKeyboard(t, planKeyboard("en", true))
 
-	want := []string{"plan:1m", "plan:3m", "plan:6m", "menu:subscription"}
+	want := []string{"plan:1m", "plan:3m", "plan:6m", "menu:subscription", "menu:settings"}
 	if len(keyboard.InlineKeyboard) != len(want) {
 		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
 	}
@@ -237,6 +237,43 @@ func TestSettingsKeyboardHasLanguagesAndAdminMenu(t *testing.T) {
 	for i, callback := range want {
 		if got := keyboard.InlineKeyboard[i][0].CallbackData; got != callback {
 			t.Fatalf("callback %d = %q, want %q", i, got, callback)
+		}
+	}
+}
+
+func TestUserSettingsKeyboardHasLanguagesAndMainMenu(t *testing.T) {
+	keyboard := asInlineKeyboard(t, userSettingsKeyboard("fr"))
+
+	want := []string{"menu:settings:language", "menu:main"}
+	for i, callback := range want {
+		if got := keyboard.InlineKeyboard[i][0].CallbackData; got != callback {
+			t.Fatalf("callback %d = %q, want %q", i, got, callback)
+		}
+	}
+}
+
+func TestLanguageKeyboardsOfferAllSupportedLanguages(t *testing.T) {
+	for name, markup := range map[string]models.ReplyMarkup{
+		"user":  userLanguageKeyboard("en"),
+		"admin": languageKeyboard("en"),
+	} {
+		keyboard := asInlineKeyboard(t, markup)
+		var callbacks []string
+		for _, row := range keyboard.InlineKeyboard {
+			for _, button := range row {
+				callbacks = append(callbacks, button.CallbackData)
+			}
+		}
+		for _, language := range []string{"en", "de", "ar", "es", "fr"} {
+			found := false
+			for _, callback := range callbacks {
+				if callback == map[string]string{"user": "menu:settings:language:", "admin": "admin:language:"}[name]+language {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("%s keyboard missing %s", name, language)
+			}
 		}
 	}
 }

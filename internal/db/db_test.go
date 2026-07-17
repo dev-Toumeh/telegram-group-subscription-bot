@@ -128,3 +128,59 @@ func TestRecoveryInviteIsBoundToUserAndTracksUse(t *testing.T) {
 		t.Fatal("used recovery invite has empty used_at")
 	}
 }
+
+func TestUserLanguageIsStoredPerUser(t *testing.T) {
+	ctx := context.Background()
+	database := openDBForTest(t)
+
+	if err := database.SetUserLanguage(ctx, 1001, "DE"); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SetUserLanguage(ctx, 1002, "fr"); err != nil {
+		t.Fatal(err)
+	}
+	for userID, want := range map[int64]string{1001: "de", 1002: "fr", 1003: ""} {
+		got, err := database.UserLanguage(ctx, userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("user %d language = %q, want %q", userID, got, want)
+		}
+	}
+}
+
+func TestLocalizedSettingUsesRequestedLanguageAndLegacyFallback(t *testing.T) {
+	ctx := context.Background()
+	database := openDBForTest(t)
+	if err := database.SetSetting(ctx, "description", "legacy"); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SetLocalizedSetting(ctx, "description", "source", "en", map[string]string{"en": "English", "de": "Deutsch"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := database.LocalizedSetting(ctx, "description", "de", "fallback")
+	if err != nil || got != "Deutsch" {
+		t.Fatalf("German localized setting = %q, err=%v", got, err)
+	}
+	got, err = database.LocalizedSetting(ctx, "description", "fr", "fallback")
+	if err != nil || got != "source" {
+		t.Fatalf("missing locale fallback = %q, err=%v", got, err)
+	}
+}
+
+func TestSetLocalizedSettingDoesNotPartiallyWriteInvalidValues(t *testing.T) {
+	ctx := context.Background()
+	database := openDBForTest(t)
+	if err := database.SetSetting(ctx, "description", "original"); err != nil {
+		t.Fatal(err)
+	}
+	err := database.SetLocalizedSetting(ctx, "description", "replacement", "en", map[string]string{"en": "replacement", "de": ""})
+	if err == nil {
+		t.Fatal("expected invalid localized setting error")
+	}
+	got, getErr := database.Setting(ctx, "description", "")
+	if getErr != nil || got != "original" {
+		t.Fatalf("source after failed transaction = %q, err=%v", got, getErr)
+	}
+}
