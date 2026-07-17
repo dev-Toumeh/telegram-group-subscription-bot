@@ -21,6 +21,7 @@ import (
 	"wiki-subscription/internal/payment"
 	"wiki-subscription/internal/subscription"
 	"wiki-subscription/internal/text"
+	descriptiontranslation "wiki-subscription/internal/translation"
 )
 
 type Config struct {
@@ -50,20 +51,8 @@ type Config struct {
 	PurchaseVideoFileID string
 	VerificationImageID string
 	GiftCodeImageID     string
+	GoogleCloudProject  string
 	DebugLog            bool
-	DevEnableTON        bool
-	DemoMode            bool
-	DemoExpiresAt       time.Time
-}
-
-type DemoRuntimeOptions struct {
-	BotToken       string
-	ChannelID      string
-	DatabasePath   string
-	SessionExpires time.Time
-	Plan1M         string
-	Plan3M         string
-	Plan6M         string
 }
 
 type App struct {
@@ -75,16 +64,11 @@ type App struct {
 	flow       *payment.FlowService
 	plans      *subscription.Catalog
 	ton        *payment.TONClient
-	demoInvite string
+	translator descriptiontranslation.Service
 }
 
 func NewApp(ctx context.Context) (*App, error) {
-	return NewAppFromEnvFile(ctx, ".env.production")
-}
-
-// NewAppFromEnvFile starts the production runtime from its dedicated env file.
-func NewAppFromEnvFile(ctx context.Context, envFile string) (*App, error) {
-	_ = godotenv.Load(envFile)
+	_ = godotenv.Load()
 
 	cfg, err := loadConfig()
 	if err != nil {
@@ -97,9 +81,6 @@ func NewAppFromEnvFile(ctx context.Context, envFile string) (*App, error) {
 		return nil, err
 	}
 
-	if err := database.SetDefaultLanguage(ctx, cfg.DefaultLanguage); err != nil {
-		return nil, err
-	}
 	if err := loadRuntimeSettings(ctx, database, &cfg); err != nil {
 		return nil, err
 	}
@@ -114,10 +95,23 @@ func NewAppFromEnvFile(ctx context.Context, envFile string) (*App, error) {
 		payment:   payment.NewLinkService(cfg.PrivateChannelID),
 		ton:       payment.NewTONClient(cfg.TONAPIBaseURL, cfg.TONAPIKey),
 	}
+	if strings.TrimSpace(cfg.GoogleCloudProject) != "" {
+		translator, translationErr := descriptiontranslation.NewGoogleService(ctx, cfg.GoogleCloudProject)
+		if translationErr != nil {
+			log.Printf("[TRANSLATION] client_unavailable error=%v", translationErr)
+		} else {
+			app.translator = translator
+		}
+	} else {
+		log.Printf("[TRANSLATION] disabled reason=GOOGLE_CLOUD_PROJECT_missing")
+	}
 	plans := subscription.NewCatalogWithPayments(cfg.Plan1MUSDC, cfg.Plan3MUSDC, cfg.Plan6MUSDC, cfg.Plan1MTON, cfg.Plan3MTON, cfg.Plan6MTON, cfg.Plan1MStars, cfg.Plan3MStars, cfg.Plan6MStars)
 	app.plans = plans
 	binance := payment.NewBinanceClient(cfg.BinanceAPIKey, cfg.BinanceAPISecret, cfg.DebugLog)
 	app.flow = payment.NewFlowService(database, binance, app.payment, plans)
+	if err := app.migrateLocalizedDescriptions(ctx); err != nil {
+		log.Printf("[TRANSLATION] startup_migration_incomplete error=%v", err)
+	}
 
 	opts := []tgbot.Option{
 		tgbot.WithAllowedUpdates(tgbot.AllowedUpdates{"message", "callback_query", "pre_checkout_query", "my_chat_member", "chat_member", "chat_join_request"}),
@@ -149,73 +143,11 @@ func NewAppFromEnvFile(ctx context.Context, envFile string) (*App, error) {
 	return app, nil
 }
 
-// NewDemoRuntime uses the normal handlers with an isolated session database.
-func NewDemoRuntime(ctx context.Context, options DemoRuntimeOptions) (*App, error) {
-	cfg := Config{
-		Token: options.BotToken, PrivateChannelID: options.ChannelID, DatabasePath: options.DatabasePath,
-		DefaultLanguage: "en", Plan1MUSDC: options.Plan1M, Plan3MUSDC: options.Plan3M, Plan6MUSDC: options.Plan6M,
-		Plan1MStars: options.Plan1M, Plan3MStars: options.Plan3M, Plan6MStars: options.Plan6M,
-		DemoMode: true, DemoExpiresAt: options.SessionExpires, PlanGiftStoreLinks: map[string]string{}, PlanPurchaseVideos: map[string]string{},
-	}
-	database, err := db.Open(cfg.DatabasePath)
-	if err != nil {
-		return nil, err
-	}
-	if err := database.SetDefaultLanguage(ctx, cfg.DefaultLanguage); err != nil {
-		_ = database.Close()
-		return nil, err
-	}
-	if err := loadRuntimeSettings(ctx, database, &cfg); err != nil {
-		_ = database.Close()
-		return nil, err
-	}
-	if err := payment.SeedBlockedCodes(ctx, database); err != nil {
-		_ = database.Close()
-		return nil, err
-	}
-	api, err := tgbot.New(cfg.Token)
-	if err != nil {
-		_ = database.Close()
-		return nil, err
-	}
-	plans := subscription.NewCatalogWithPayments(cfg.Plan1MUSDC, cfg.Plan3MUSDC, cfg.Plan6MUSDC, "", "", "", cfg.Plan1MStars, cfg.Plan3MStars, cfg.Plan6MStars)
-	binance := payment.NewBinanceClient("", "", false)
-	return &App{cfg: cfg, db: database, bot: api, analytics: analytics.NewService(database), payment: payment.NewLinkService(cfg.PrivateChannelID), ton: payment.NewTONClient("", ""), plans: plans, flow: payment.NewFlowService(database, binance, payment.NewLinkService(cfg.PrivateChannelID), plans)}, nil
-}
-
-func (a *App) HandleDemoUpdate(ctx context.Context, update *models.Update) {
-	if update.Message != nil {
-		a.handleMessage(ctx, a.bot, update)
-		return
-	}
-	if update.CallbackQuery == nil {
-		return
-	}
-	switch {
-	case strings.HasPrefix(update.CallbackQuery.Data, "plan:"):
-		a.handlePlan(ctx, a.bot, update)
-	case strings.HasPrefix(update.CallbackQuery.Data, "admin:"):
-		a.handleAdminCallback(ctx, a.bot, update)
-	case strings.HasPrefix(update.CallbackQuery.Data, "menu:"):
-		a.handleMenuCallback(ctx, a.bot, update)
-	case strings.HasPrefix(update.CallbackQuery.Data, "payment:"):
-		a.handlePaymentCallback(ctx, a.bot, update)
-	}
-}
-
-func (a *App) CloseDemoRuntime() error { return a.db.Close() }
-
-func (a *App) ExpireDemoAccess(ctx context.Context, userID int64) {
-	if a.demoInvite != "" {
-		_, _ = a.bot.RevokeChatInviteLink(ctx, &tgbot.RevokeChatInviteLinkParams{ChatID: a.cfg.PrivateChannelID, InviteLink: a.demoInvite})
-	}
-	_, _ = a.bot.BanChatMember(ctx, &tgbot.BanChatMemberParams{ChatID: a.cfg.PrivateChannelID, UserID: userID, RevokeMessages: false})
-	_, _ = a.bot.UnbanChatMember(ctx, &tgbot.UnbanChatMemberParams{ChatID: a.cfg.PrivateChannelID, UserID: userID, OnlyIfBanned: true})
-	_ = a.db.MarkSubscriptionExpired(ctx, userID)
-}
-
 func (a *App) Run(ctx context.Context) error {
 	defer a.db.Close()
+	if a.translator != nil {
+		defer a.translator.Close()
+	}
 	log.Printf("[APP] starting bot debug_log=%v database=%s private_channel_configured=%v binance_configured=%v", a.cfg.DebugLog, a.cfg.DatabasePath, strings.TrimSpace(a.cfg.PrivateChannelID) != "", strings.TrimSpace(a.cfg.BinanceAPIKey) != "" && strings.TrimSpace(a.cfg.BinanceAPISecret) != "")
 	go a.runExpiredSubscriptionCleanup(ctx)
 	a.bot.Start(ctx)
@@ -294,7 +226,7 @@ func (a *App) cleanupExpiredSubscriptions(ctx context.Context) {
 			continue
 		}
 
-		message := "your subscription was finished you have been removed from the group, thx for your support"
+		message := text.Message(a.langForUserID(ctx, subscription.UserID), text.MessageSubscriptionExpired)
 		if _, err := a.bot.SendMessage(ctx, &tgbot.SendMessageParams{
 			ChatID: subscription.UserID,
 			Text:   message,
@@ -311,10 +243,11 @@ func loadConfig() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+
 	cfg := Config{
 		Token:             os.Getenv("BOT_TOKEN"),
-		OwnerID:           ownerID,
 		PrivateChannelID:  os.Getenv("PRIVATE_CHANNEL_ID"),
+		OwnerID:           ownerID,
 		DefaultLanguage:   strings.ToLower(defaultString(os.Getenv("DEFAULT_LANGUAGE"), "ar")),
 		DatabasePath:      defaultString(os.Getenv("DATABASE_PATH"), "./data/bot.db"),
 		BinanceAPIKey:     os.Getenv("BINANCE_API_KEY"),
@@ -346,15 +279,12 @@ func loadConfig() (Config, error) {
 		PurchaseVideoFileID: os.Getenv("PURCHASE_VIDEO_FILE_ID"),
 		VerificationImageID: os.Getenv("VERIFICATION_CODE_IMAGE_FILE_ID"),
 		GiftCodeImageID:     os.Getenv("GIFT_CODE_IMAGE_FILE_ID"),
+		GoogleCloudProject:  os.Getenv("GOOGLE_CLOUD_PROJECT"),
 		DebugLog:            parseBool(os.Getenv("DEBUG_LOG")),
-		DevEnableTON:        parseBool(os.Getenv("DEV_ENABLE_TON")),
 	}
 
 	if cfg.Token == "" {
 		return Config{}, fmt.Errorf("BOT_TOKEN is required")
-	}
-	if cfg.OwnerID == 0 {
-		return Config{}, fmt.Errorf("OWNER_ID is required")
 	}
 	return cfg, nil
 }
@@ -415,15 +345,11 @@ func loadRuntimeSettings(ctx context.Context, database *db.DB, cfg *Config) erro
 }
 
 func parseOwnerID(raw string) (int64, error) {
-	value := strings.TrimSpace(raw)
-	if value == "" {
-		return 0, nil
-	}
-	ownerID, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || ownerID <= 0 {
+	id, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || id <= 0 {
 		return 0, fmt.Errorf("OWNER_ID must be a positive Telegram user ID")
 	}
-	return ownerID, nil
+	return id, nil
 }
 
 func defaultString(value, fallback string) string {
@@ -508,25 +434,30 @@ func isImportantLogLine(line string) bool {
 }
 
 func (a *App) langFor(ctx context.Context, user *models.User) string {
-	stored, err := a.db.DefaultLanguage(ctx, a.cfg.DefaultLanguage)
-	if err == nil && stored != "" {
-		return stored
+	if user != nil {
+		stored, err := a.db.UserLanguage(ctx, user.ID)
+		if err != nil {
+			log.Printf("[LANGUAGE] lookup_error user=%d error=%v", user.ID, err)
+		} else if text.IsSupported(stored) {
+			return strings.ToLower(strings.TrimSpace(stored))
+		}
+		return text.ResolveTelegramLanguage(user.LanguageCode, a.cfg.DefaultLanguage)
 	}
-	if user != nil && strings.HasPrefix(strings.ToLower(user.LanguageCode), "en") {
-		return string(text.EN)
+	return text.ResolveTelegramLanguage("", a.cfg.DefaultLanguage)
+}
+
+func (a *App) langForUserID(ctx context.Context, userID int64) string {
+	stored, err := a.db.UserLanguage(ctx, userID)
+	if err != nil {
+		log.Printf("[LANGUAGE] lookup_error user=%d error=%v", userID, err)
+	} else if text.IsSupported(stored) {
+		return strings.ToLower(strings.TrimSpace(stored))
 	}
-	return a.cfg.DefaultLanguage
+	return text.ResolveTelegramLanguage("", a.cfg.DefaultLanguage)
 }
 
 func (a *App) isAdmin(user *models.User) bool {
-	if a.cfg.DemoMode {
-		return user != nil
-	}
 	return user != nil && user.ID == a.cfg.OwnerID
-}
-
-func (a *App) tonEnabledFor(user *models.User) bool {
-	return a.cfg.DevEnableTON && a.isAdmin(user)
 }
 
 func (a *App) pendingVideoKey(ctx context.Context, userID int64) (string, error) {

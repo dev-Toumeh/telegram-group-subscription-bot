@@ -666,6 +666,19 @@ func (db *DB) DefaultLanguage(ctx context.Context, fallback string) (string, err
 	return value, err
 }
 
+func (db *DB) UserLanguage(ctx context.Context, telegramUserID int64) (string, error) {
+	var value string
+	err := db.sql.QueryRowContext(ctx, `SELECT value FROM settings WHERE key=?`, fmt.Sprintf("user_language:%d", telegramUserID)).Scan(&value)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return value, err
+}
+
+func (db *DB) SetUserLanguage(ctx context.Context, telegramUserID int64, lang string) error {
+	return db.SetSetting(ctx, fmt.Sprintf("user_language:%d", telegramUserID), strings.ToLower(strings.TrimSpace(lang)))
+}
+
 func (db *DB) SetSetting(ctx context.Context, key, value string) error {
 	_, err := db.sql.ExecContext(ctx, `
 		INSERT INTO settings (key, value) VALUES (?, ?)
@@ -681,6 +694,61 @@ func (db *DB) Setting(ctx context.Context, key, fallback string) (string, error)
 		return fallback, nil
 	}
 	return value, err
+}
+
+func (db *DB) LocalizedSetting(ctx context.Context, key, lang, fallback string) (string, error) {
+	value, err := db.Setting(ctx, key+":"+strings.ToLower(strings.TrimSpace(lang)), "")
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(value) != "" {
+		return value, nil
+	}
+	return db.Setting(ctx, key, fallback)
+}
+
+func (db *DB) HasCompleteLocalizedSetting(ctx context.Context, key string, languages []string) (bool, error) {
+	for _, lang := range languages {
+		value, err := db.Setting(ctx, key+":"+strings.ToLower(strings.TrimSpace(lang)), "")
+		if err != nil {
+			return false, err
+		}
+		if strings.TrimSpace(value) == "" {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+func (db *DB) SetLocalizedSetting(ctx context.Context, key, source, detectedLanguage string, values map[string]string) error {
+	tx, err := db.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	write := func(settingKey, value string) error {
+		_, err := tx.ExecContext(ctx, `
+			INSERT INTO settings (key, value) VALUES (?, ?)
+			ON CONFLICT(key) DO UPDATE SET value=excluded.value
+		`, settingKey, value)
+		return err
+	}
+	if err := write(key, source); err != nil {
+		return err
+	}
+	if err := write(key+":source_language", strings.ToLower(strings.TrimSpace(detectedLanguage))); err != nil {
+		return err
+	}
+	for lang, value := range values {
+		if strings.TrimSpace(value) == "" {
+			return fmt.Errorf("localized setting %s:%s is empty", key, lang)
+		}
+		if err := write(key+":"+strings.ToLower(strings.TrimSpace(lang)), value); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (db *DB) VisitStats(ctx context.Context) (totalStarts int, uniqueUsers int, err error) {

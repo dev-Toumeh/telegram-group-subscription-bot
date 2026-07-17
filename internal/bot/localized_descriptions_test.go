@@ -1,0 +1,61 @@
+package bot
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"testing"
+
+	"wiki-subscription/internal/db"
+	descriptiontranslation "wiki-subscription/internal/translation"
+)
+
+type fakeDescriptionTranslator struct {
+	result descriptiontranslation.Result
+	err    error
+}
+
+func (f *fakeDescriptionTranslator) Translate(context.Context, string, []string) (descriptiontranslation.Result, error) {
+	return f.result, f.err
+}
+
+func (f *fakeDescriptionTranslator) Close() error { return nil }
+
+func localizedDescriptionTestApp(t *testing.T, translator descriptiontranslation.Service) *App {
+	t.Helper()
+	database, err := db.Open(filepath.Join(t.TempDir(), "bot.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	return &App{db: database, translator: translator}
+}
+
+func TestSaveLocalizedDescriptionStoresEveryLanguage(t *testing.T) {
+	values := map[string]string{"en": "Hello", "de": "Hallo", "ar": "مرحبا", "es": "Hola", "fr": "Bonjour"}
+	app := localizedDescriptionTestApp(t, &fakeDescriptionTranslator{result: descriptiontranslation.Result{DetectedLanguage: "en", Values: values}})
+
+	if err := app.saveLocalizedDescription(context.Background(), "landing_page_description", "Hello"); err != nil {
+		t.Fatal(err)
+	}
+	for lang, want := range values {
+		got, err := app.db.LocalizedSetting(context.Background(), "landing_page_description", lang, "")
+		if err != nil || got != want {
+			t.Fatalf("%s value = %q, err=%v, want %q", lang, got, err, want)
+		}
+	}
+}
+
+func TestSaveLocalizedDescriptionFailurePreservesPreviousText(t *testing.T) {
+	app := localizedDescriptionTestApp(t, &fakeDescriptionTranslator{err: errors.New("service down")})
+	if err := app.db.SetSetting(context.Background(), "landing_page_description", "previous"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.saveLocalizedDescription(context.Background(), "landing_page_description", "replacement"); err == nil {
+		t.Fatal("expected translation error")
+	}
+	got, err := app.db.Setting(context.Background(), "landing_page_description", "")
+	if err != nil || got != "previous" {
+		t.Fatalf("value after failure = %q, err=%v", got, err)
+	}
+}

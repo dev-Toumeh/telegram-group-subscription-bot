@@ -6,12 +6,55 @@ import (
 	"wiki-subscription/internal/text"
 )
 
-func planKeyboard(lang string) models.ReplyMarkup {
+func planKeyboard(lang string, activeSubscription bool) models.ReplyMarkup {
+	keyboard := [][]models.InlineKeyboardButton{
+		[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonSubscribeOneMonth), CallbackData: "plan:1m"}},
+		[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonSubscribeThreeMonths), CallbackData: "plan:3m"}},
+		[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonSubscribeSixMonths), CallbackData: "plan:6m"}},
+	}
+	if activeSubscription {
+		keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonManageSubscription), CallbackData: "menu:subscription"}})
+	}
+	keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonSettings), CallbackData: "menu:settings"}})
+	return &models.InlineKeyboardMarkup{InlineKeyboard: keyboard}
+}
+
+func userSettingsKeyboard(lang string) models.ReplyMarkup {
 	return &models.InlineKeyboardMarkup{
 		InlineKeyboard: [][]models.InlineKeyboardButton{
-			{{Text: text.Button(lang, text.ButtonSubscribeOneMonth), CallbackData: "plan:1m"}},
-			{{Text: text.Button(lang, text.ButtonSubscribeThreeMonths), CallbackData: "plan:3m"}},
-			{{Text: text.Button(lang, text.ButtonSubscribeSixMonths), CallbackData: "plan:6m"}},
+			{{Text: text.Button(lang, text.ButtonLanguages), CallbackData: "menu:settings:language"}},
+			{{Text: text.Button(lang, text.ButtonMainMenu), CallbackData: "menu:main"}},
+		},
+	}
+}
+
+func userLanguageKeyboard(lang string) models.ReplyMarkup {
+	return languageSelectionKeyboard("menu:settings:language:", "menu:settings", lang)
+}
+
+func manageSubscriptionKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonRequestJoinLink), CallbackData: "menu:subscription:join"}},
+			{{Text: text.Button(lang, text.ButtonMainMenu), CallbackData: "menu:main"}},
+		},
+	}
+}
+
+func openPrivateChannelKeyboard(lang, link string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonOpenPrivateChannel), URL: link}},
+			{{Text: text.Button(lang, text.ButtonMainMenu), CallbackData: "menu:main"}},
+		},
+	}
+}
+
+func purchasedSubscriptionKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonManageSubscription), CallbackData: "menu:subscription"}},
+			{{Text: text.Button(lang, text.ButtonMainMenu), CallbackData: "menu:main"}},
 		},
 	}
 }
@@ -41,6 +84,7 @@ func adminKeyboard(lang string) models.ReplyMarkup {
 			{{Text: text.Button(lang, text.ButtonRevenue), CallbackData: "admin:revenue"}},
 			{{Text: text.Button(lang, text.ButtonPurchases), CallbackData: "admin:purchases"}},
 			{{Text: text.Button(lang, text.ButtonVisitsAnalytics), CallbackData: "admin:visits"}},
+			{{Text: text.Button(lang, text.ButtonManualLinks), CallbackData: "admin:manual_links"}},
 			{{Text: text.Button(lang, text.ButtonSubscriptionOptions), CallbackData: "admin:subscription_options"}},
 			{{Text: text.Button(lang, text.ButtonUpdateLandingPage), CallbackData: "admin:landing_page"}},
 			{{Text: text.Button(lang, text.ButtonSettings), CallbackData: "admin:settings"}},
@@ -48,12 +92,12 @@ func adminKeyboard(lang string) models.ReplyMarkup {
 	}
 }
 
-func paymentMethodKeyboard(lang, planSlug string, enableTON bool) models.ReplyMarkup {
+func paymentMethodKeyboard(lang, planSlug string, admin bool) models.ReplyMarkup {
 	keyboard := [][]models.InlineKeyboardButton{
 		{{Text: text.Button(lang, text.ButtonPayGiftCard), CallbackData: "payment:gift_card:" + planSlug}},
 		{{Text: text.Button(lang, text.ButtonPayStars), CallbackData: "payment:stars:" + planSlug}},
 	}
-	if enableTON {
+	if admin {
 		keyboard = append(keyboard,
 			[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonPayTelegramWallet), CallbackData: "payment:ton:" + planSlug}},
 		)
@@ -81,6 +125,25 @@ func subscriptionOptionsKeyboard(lang string) models.ReplyMarkup {
 			{{Text: text.Button(lang, text.ButtonSubscribeThreeMonths), CallbackData: "admin:subscription:plan:3m"}},
 			{{Text: text.Button(lang, text.ButtonSubscribeSixMonths), CallbackData: "admin:subscription:plan:6m"}},
 			{{Text: text.Button(lang, text.ButtonAdminMenu), CallbackData: "admin:menu"}},
+		},
+	}
+}
+
+func manualLinksKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonSubscribeOneMonth), CallbackData: "admin:manual_link:1m"}},
+			{{Text: text.Button(lang, text.ButtonSubscribeThreeMonths), CallbackData: "admin:manual_link:3m"}},
+			{{Text: text.Button(lang, text.ButtonSubscribeSixMonths), CallbackData: "admin:manual_link:6m"}},
+			{{Text: text.Button(lang, text.ButtonAdminMenu), CallbackData: "admin:menu"}},
+		},
+	}
+}
+
+func manualLinkCreatedKeyboard(lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:manual_links"}},
 		},
 	}
 }
@@ -115,16 +178,16 @@ func planOptionPromptKeyboard(lang, slug string) models.ReplyMarkup {
 }
 
 func languageKeyboard(lang string) models.ReplyMarkup {
-	return &models.InlineKeyboardMarkup{
-		InlineKeyboard: [][]models.InlineKeyboardButton{
-			{
-				{Text: text.Button(lang, text.ButtonArabic), CallbackData: "admin:language:ar"},
-				{Text: text.Button(lang, text.ButtonEnglish), CallbackData: "admin:language:en"},
-			},
-			{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:settings"}},
-			{{Text: text.Button(lang, text.ButtonAdminMenu), CallbackData: "admin:menu"}},
-		},
-	}
+	return languageSelectionKeyboard("admin:language:", "admin:settings", lang)
+}
+
+func languageSelectionKeyboard(prefix, backCallback, lang string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
+		{{Text: "English 🇬🇧", CallbackData: prefix + "en"}, {Text: "Deutsch 🇩🇪", CallbackData: prefix + "de"}},
+		{{Text: "العربية 🇸🇦", CallbackData: prefix + "ar"}, {Text: "Español 🇪🇸", CallbackData: prefix + "es"}},
+		{{Text: "Français 🇫🇷", CallbackData: prefix + "fr"}},
+		{{Text: text.Button(lang, text.ButtonBack), CallbackData: backCallback}},
+	}}
 }
 
 func settingsKeyboard(lang string) models.ReplyMarkup {
