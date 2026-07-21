@@ -5,3 +5,4 @@ data/
 tmp/
 *.db
 devtools/internal/
+devtools/local/

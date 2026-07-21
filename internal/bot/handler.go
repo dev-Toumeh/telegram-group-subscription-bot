@@ -746,28 +746,44 @@ func membershipStatusLabel(lang string, inside bool) string {
 
 func (a *App) replaceWithPurchase(ctx context.Context, chatID int64, messageID int, lang, planSlug, caption string) {
 	videoFileID := a.planPurchaseVideo(planSlug)
-	if videoFileID != "" {
-		_, err := a.bot.EditMessageMedia(ctx, &tgbot.EditMessageMediaParams{
-			ChatID:    chatID,
-			MessageID: messageID,
-			Media: &models.InputMediaVideo{
-				Media:   videoFileID,
-				Caption: caption,
-			},
-			ReplyMarkup: paymentKeyboard(lang),
-		})
-		a.logTelegram("EditMessageMedia(purchase)", chatID, messageID, caption, paymentKeyboard(lang), err)
+	markup := paymentKeyboard(lang)
+	if videoFileID == "" {
+		a.sendText(ctx, chatID, caption, markup)
 		return
 	}
 
-	value := text.Message(lang, text.MessagePurchaseVideoMissing) + "\n\n" + caption
-	_, err := a.bot.EditMessageText(ctx, &tgbot.EditMessageTextParams{
+	_, err := a.bot.EditMessageMedia(ctx, &tgbot.EditMessageMediaParams{
+		ChatID:    chatID,
+		MessageID: messageID,
+		Media: &models.InputMediaVideo{
+			Media:   videoFileID,
+			Caption: caption,
+		},
+		ReplyMarkup: markup,
+	})
+	a.logTelegram("EditMessageMedia(purchase)", chatID, messageID, caption, markup, err)
+	if err == nil {
+		return
+	}
+
+	_, captionErr := a.bot.EditMessageCaption(ctx, &tgbot.EditMessageCaptionParams{
 		ChatID:      chatID,
 		MessageID:   messageID,
-		Text:        value,
-		ReplyMarkup: paymentKeyboard(lang),
+		Caption:     caption,
+		ReplyMarkup: markup,
 	})
-	a.logTelegram("EditMessageText(purchase)", chatID, messageID, value, paymentKeyboard(lang), err)
+	a.logTelegram("EditMessageCaption(purchase_fallback)", chatID, messageID, caption, markup, captionErr)
+	if captionErr == nil {
+		return
+	}
+
+	_, err = a.bot.EditMessageText(ctx, &tgbot.EditMessageTextParams{
+		ChatID:      chatID,
+		MessageID:   messageID,
+		Text:        caption,
+		ReplyMarkup: markup,
+	})
+	a.logTelegram("EditMessageText(purchase)", chatID, messageID, caption, markup, err)
 }
 
 func (a *App) replacePaymentMethod(ctx context.Context, chatID int64, messageID int, lang, planSlug, caption string, admin bool) {
