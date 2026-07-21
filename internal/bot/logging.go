@@ -46,7 +46,7 @@ func (a *App) logCallback(update *models.Update, handler string) {
 }
 
 func (a *App) logTelegram(method string, chatID int64, messageID int, text string, markup models.ReplyMarkup, err error) {
-	if !a.cfg.DebugLog {
+	if !a.cfg.DebugLog && err == nil {
 		return
 	}
 	status := "success"
@@ -57,7 +57,7 @@ func (a *App) logTelegram(method string, chatID int64, messageID int, text strin
 }
 
 func (a *App) logCallbackAnswer(method string, callbackID string, text string, err error) {
-	if !a.cfg.DebugLog {
+	if !a.cfg.DebugLog && err == nil {
 		return
 	}
 	status := "success"
