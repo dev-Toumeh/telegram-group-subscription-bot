@@ -787,7 +787,7 @@ func (a *App) replaceWithPurchase(ctx context.Context, chatID int64, messageID i
 }
 
 func (a *App) replacePaymentMethod(ctx context.Context, chatID int64, messageID int, lang, planSlug, caption string, admin bool) {
-	markup := paymentMethodKeyboard(lang, planSlug, admin)
+	markup := paymentMethodKeyboardOptions(lang, planSlug, admin, a.giftCardEnabled)
 	videoFileID := strings.TrimSpace(a.cfg.PromoVideoFileID)
 	if videoFileID != "" {
 		_, err := a.bot.EditMessageMedia(ctx, &tgbot.EditMessageMediaParams{
@@ -962,6 +962,10 @@ func (a *App) handlePaymentCallback(ctx context.Context, b *tgbot.Bot, update *m
 	switch {
 	case strings.HasPrefix(update.CallbackQuery.Data, "payment:gift_card:"):
 		slug := strings.TrimPrefix(update.CallbackQuery.Data, "payment:gift_card:")
+		if !a.giftCardEnabled {
+			a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), paymentMethodKeyboardOptions(lang, slug, a.isAdmin(user), false))
+			break
+		}
 		plan, err := a.flow.Start(ctx, user.ID, slug)
 		if err != nil {
 			if strings.Contains(err.Error(), "plan amount missing") {
@@ -975,7 +979,7 @@ func (a *App) handlePaymentCallback(ctx context.Context, b *tgbot.Bot, update *m
 	case strings.HasPrefix(update.CallbackQuery.Data, "payment:ton:"):
 		slug := strings.TrimPrefix(update.CallbackQuery.Data, "payment:ton:")
 		if !a.isAdmin(user) {
-			a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentMethodComingSoon), paymentMethodKeyboard(lang, slug, false))
+			a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentMethodComingSoon), paymentMethodKeyboardOptions(lang, slug, false, a.giftCardEnabled))
 			break
 		}
 		a.startTONPayment(ctx, chatID, update.CallbackQuery.Message.Message.ID, user.ID, lang, slug)
@@ -1031,12 +1035,12 @@ func (a *App) handlePaymentCallback(ctx context.Context, b *tgbot.Bot, update *m
 func (a *App) startStarsPayment(ctx context.Context, chatID int64, userID int64, lang, slug string, admin bool) {
 	plan, ok := a.plans.Get(slug)
 	if !ok || strings.TrimSpace(plan.AmountStars) == "" {
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageStarsPaymentMissingConfig), paymentMethodKeyboard(lang, slug, admin))
+		a.sendText(ctx, chatID, text.Message(lang, text.MessageStarsPaymentMissingConfig), paymentMethodKeyboardOptions(lang, slug, admin, a.giftCardEnabled))
 		return
 	}
 	starsAmount, err := strconv.Atoi(strings.TrimSpace(plan.AmountStars))
 	if err != nil || starsAmount <= 0 {
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageStarsPaymentMissingConfig), paymentMethodKeyboard(lang, slug, admin))
+		a.sendText(ctx, chatID, text.Message(lang, text.MessageStarsPaymentMissingConfig), paymentMethodKeyboardOptions(lang, slug, admin, a.giftCardEnabled))
 		return
 	}
 	payload := fmt.Sprintf("stars:%d:%s:%d", userID, slug, time.Now().UTC().UnixNano())
@@ -1066,7 +1070,7 @@ func (a *App) startStarsPayment(ctx context.Context, chatID int64, userID int64,
 	})
 	a.logTelegram("SendInvoice(stars)", chatID, 0, payload, nil, err)
 	if err != nil {
-		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), paymentMethodKeyboard(lang, slug, admin))
+		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), paymentMethodKeyboardOptions(lang, slug, admin, a.giftCardEnabled))
 	}
 }
 
@@ -1144,7 +1148,7 @@ func (a *App) handleStarsSuccessfulPayment(ctx context.Context, update *models.U
 func (a *App) startTONPayment(ctx context.Context, chatID int64, messageID int, userID int64, lang, slug string) {
 	plan, ok := a.plans.Get(slug)
 	if !ok || strings.TrimSpace(plan.AmountTON) == "" || strings.TrimSpace(a.cfg.TONReceiveAddress) == "" {
-		a.replaceText(ctx, chatID, messageID, text.Message(lang, text.MessageTONPaymentMissingConfig), paymentMethodKeyboard(lang, slug, true))
+		a.replaceText(ctx, chatID, messageID, text.Message(lang, text.MessageTONPaymentMissingConfig), paymentMethodKeyboardOptions(lang, slug, true, a.giftCardEnabled))
 		return
 	}
 	comment, err := paymentflow.NewTONComment(userID)

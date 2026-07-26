@@ -46,10 +46,11 @@ type inviteLinker interface {
 }
 
 type FlowService struct {
-	db      *db.DB
-	binance verifierRedeemer
-	channel inviteLinker
-	plans   *subscription.Catalog
+	db            *db.DB
+	binance       verifierRedeemer
+	channel       inviteLinker
+	plans         *subscription.Catalog
+	allowedTokens map[string]bool
 }
 
 type RedeemOutcome struct {
@@ -61,7 +62,22 @@ type RedeemOutcome struct {
 }
 
 func NewFlowService(database *db.DB, binance verifierRedeemer, channel inviteLinker, plans *subscription.Catalog) *FlowService {
-	return &FlowService{db: database, binance: binance, channel: channel, plans: plans}
+	return &FlowService{db: database, binance: binance, channel: channel, plans: plans, allowedTokens: map[string]bool{"USDC": true}}
+}
+
+// SetAllowedTokens applies the account-level currency choice supplied by the
+// registration platform. Invalid or empty values safely fall back to USDC.
+func (s *FlowService) SetAllowedTokens(value string) {
+	s.allowedTokens = map[string]bool{}
+	for _, token := range strings.Split(strings.ToUpper(value), ",") {
+		token = strings.TrimSpace(token)
+		if token == "USDC" || token == "USDT" {
+			s.allowedTokens[token] = true
+		}
+	}
+	if len(s.allowedTokens) == 0 {
+		s.allowedTokens["USDC"] = true
+	}
 }
 
 func (s *FlowService) Start(ctx context.Context, userID int64, planSlug string) (subscription.Plan, error) {
@@ -292,7 +308,7 @@ func (s *FlowService) HandleCode(ctx context.Context, userID int64, code string,
 		Amount:         result.Amount,
 		RequiredAmount: plan.AmountUSDC,
 	}
-	if !isUSDCToken(result.Token) {
+	if !s.isAllowedToken(result.Token) {
 		log.Printf("[PAYMENT] redeem unsupported_token user=%d plan=%s code=%s token=%s amount=%s", userID, attempt.PlanSlug, maskCode(normalizedCode), result.Token, result.Amount)
 		_ = s.cacheRedeemResult(ctx, normalizedCode, "unsupported_token", result, "")
 		_ = s.db.SavePaymentAttempt(ctx, db.PaymentAttempt{
@@ -491,7 +507,7 @@ func (s *FlowService) recordInvalidInput(ctx context.Context, userID int64) erro
 }
 
 func (s *FlowService) applyVerificationResult(ctx context.Context, userID int64, attempt db.PaymentAttempt, plan subscription.Plan, code string, result VerifyResult) (subscription.Plan, VerifyResult, error) {
-	if !isUSDCToken(result.Token) {
+	if !s.isAllowedToken(result.Token) {
 		log.Printf("[PAYMENT] verify unsupported_token user=%d plan=%s reference=%s token=%s amount=%s", userID, attempt.PlanSlug, maskCode(code), result.Token, result.Amount)
 		_ = s.db.RecordVerifyFailure(ctx, userID)
 		_ = s.db.SavePaymentAttempt(ctx, db.PaymentAttempt{
@@ -631,6 +647,6 @@ func amountAtLeast(expected, actual string) bool {
 	return right+0.0000001 >= left
 }
 
-func isUSDCToken(token string) bool {
-	return strings.EqualFold(strings.TrimSpace(token), "USDC")
+func (s *FlowService) isAllowedToken(token string) bool {
+	return s.allowedTokens[strings.ToUpper(strings.TrimSpace(token))]
 }

@@ -23,46 +23,48 @@ import (
 )
 
 type Config struct {
-	Token               string
-	PrivateChannelID    string
-	OwnerID             int64
-	DefaultLanguage     string
-	DatabasePath        string
-	BinanceAPIKey       string
-	BinanceAPISecret    string
-	Plan1MUSDC          string
-	Plan3MUSDC          string
-	Plan6MUSDC          string
-	Plan1MTON           string
-	Plan3MTON           string
-	Plan6MTON           string
-	Plan1MStars         string
-	Plan3MStars         string
-	Plan6MStars         string
-	TONReceiveAddress   string
-	TONAPIKey           string
-	TONAPIBaseURL       string
-	GiftStoreLink       string
-	PlanGiftStoreLinks  map[string]string
-	PlanPurchaseVideos  map[string]string
-	PromoVideoFileID    string
-	PurchaseVideoFileID string
-	VerificationImageID string
-	GiftCodeImageID     string
-	GoogleCloudProject  string
-	DebugLog            bool
+	Token                 string
+	PrivateChannelID      string
+	OwnerID               int64
+	DefaultLanguage       string
+	DatabasePath          string
+	BinanceAPIKey         string
+	BinanceAPISecret      string
+	BinanceGiftCurrencies string
+	Plan1MUSDC            string
+	Plan3MUSDC            string
+	Plan6MUSDC            string
+	Plan1MTON             string
+	Plan3MTON             string
+	Plan6MTON             string
+	Plan1MStars           string
+	Plan3MStars           string
+	Plan6MStars           string
+	TONReceiveAddress     string
+	TONAPIKey             string
+	TONAPIBaseURL         string
+	GiftStoreLink         string
+	PlanGiftStoreLinks    map[string]string
+	PlanPurchaseVideos    map[string]string
+	PromoVideoFileID      string
+	PurchaseVideoFileID   string
+	VerificationImageID   string
+	GiftCodeImageID       string
+	GoogleCloudProject    string
+	DebugLog              bool
 }
 
 type App struct {
-	cfg        Config
-	db         *db.DB
-	bot        *tgbot.Bot
-	analytics  *analytics.Service
-	payment    *payment.LinkService
-	flow       *payment.FlowService
-	plans      *subscription.Catalog
-	ton        *payment.TONClient
-	translator descriptiontranslation.Service
+	cfg             Config
+	db              *db.DB
+	bot             *tgbot.Bot
+	analytics       *analytics.Service
+	payment         *payment.LinkService
+	flow            *payment.FlowService
+	plans           *subscription.Catalog
+	ton             *payment.TONClient
+	translator      descriptiontranslation.Service
+	giftCardEnabled bool
 }
 
 func NewApp(ctx context.Context) (*App, error) {
@@ -85,11 +87,12 @@ func NewApp(ctx context.Context) (*App, error) {
 	}
 
 	app := &App{
-		cfg:       cfg,
-		db:        database,
-		analytics: analytics.NewService(database),
-		payment:   payment.NewLinkService(cfg.PrivateChannelID),
-		ton:       payment.NewTONClient(cfg.TONAPIBaseURL, cfg.TONAPIKey),
+		cfg:             cfg,
+		db:              database,
+		analytics:       analytics.NewService(database),
+		payment:         payment.NewLinkService(cfg.PrivateChannelID),
+		ton:             payment.NewTONClient(cfg.TONAPIBaseURL, cfg.TONAPIKey),
+		giftCardEnabled: strings.TrimSpace(cfg.BinanceAPIKey) != "" && strings.TrimSpace(cfg.BinanceAPISecret) != "",
 	}
 	if strings.TrimSpace(cfg.GoogleCloudProject) != "" {
 		translator, translationErr := descriptiontranslation.NewGoogleService(ctx, cfg.GoogleCloudProject)
@@ -105,6 +108,7 @@ func NewApp(ctx context.Context) (*App, error) {
 	app.plans = plans
 	binance := payment.NewBinanceClient(cfg.BinanceAPIKey, cfg.BinanceAPISecret, cfg.DebugLog)
 	app.flow = payment.NewFlowService(database, binance, app.payment, plans)
+	app.flow.SetAllowedTokens(cfg.BinanceGiftCurrencies)
 	if err := app.migrateLocalizedDescriptions(ctx); err != nil {
 		log.Printf("[TRANSLATION] startup_migration_incomplete error=%v", err)
 	}
@@ -241,20 +245,21 @@ func loadConfig() (Config, error) {
 	}
 
 	cfg := Config{
-		Token:              os.Getenv("BOT_TOKEN"),
-		PrivateChannelID:   os.Getenv("PRIVATE_CHANNEL_ID"),
-		OwnerID:            ownerID,
-		DefaultLanguage:    strings.ToLower(defaultString(os.Getenv("DEFAULT_LANGUAGE"), "ar")),
-		DatabasePath:       defaultString(os.Getenv("DATABASE_PATH"), "./data/bot.db"),
-		BinanceAPIKey:      os.Getenv("BINANCE_API_KEY"),
-		BinanceAPISecret:   os.Getenv("BINANCE_API_SECRET"),
-		TONReceiveAddress:  os.Getenv("TON_RECEIVE_ADDRESS"),
-		TONAPIKey:          os.Getenv("TON_API_KEY"),
-		TONAPIBaseURL:      os.Getenv("TON_API_BASE_URL"),
-		PlanGiftStoreLinks: make(map[string]string),
-		PlanPurchaseVideos: make(map[string]string),
-		GoogleCloudProject: os.Getenv("GOOGLE_CLOUD_PROJECT"),
-		DebugLog:           parseBool(os.Getenv("DEBUG_LOG")),
+		Token:                 os.Getenv("BOT_TOKEN"),
+		PrivateChannelID:      os.Getenv("PRIVATE_CHANNEL_ID"),
+		OwnerID:               ownerID,
+		DefaultLanguage:       strings.ToLower(defaultString(os.Getenv("DEFAULT_LANGUAGE"), "ar")),
+		DatabasePath:          defaultString(os.Getenv("DATABASE_PATH"), "./data/bot.db"),
+		BinanceAPIKey:         os.Getenv("BINANCE_API_KEY"),
+		BinanceAPISecret:      os.Getenv("BINANCE_API_SECRET"),
+		BinanceGiftCurrencies: os.Getenv("BINANCE_GIFT_CURRENCIES"),
+		TONReceiveAddress:     os.Getenv("TON_RECEIVE_ADDRESS"),
+		TONAPIKey:             os.Getenv("TON_API_KEY"),
+		TONAPIBaseURL:         os.Getenv("TON_API_BASE_URL"),
+		PlanGiftStoreLinks:    make(map[string]string),
+		PlanPurchaseVideos:    make(map[string]string),
+		GoogleCloudProject:    os.Getenv("GOOGLE_CLOUD_PROJECT"),
+		DebugLog:              parseBool(os.Getenv("DEBUG_LOG")),
 	}
 
 	if cfg.Token == "" {

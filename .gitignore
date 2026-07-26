@@ -4,5 +4,7 @@
 data/
 tmp/
 *.db
+*.db-shm
+*.db-wal
 devtools/internal/
 devtools/local/

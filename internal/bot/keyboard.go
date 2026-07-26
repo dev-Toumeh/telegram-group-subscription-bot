@@ -93,10 +93,15 @@ func adminKeyboard(lang string) models.ReplyMarkup {
 }
 
 func paymentMethodKeyboard(lang, planSlug string, admin bool) models.ReplyMarkup {
-	keyboard := [][]models.InlineKeyboardButton{
-		{{Text: text.Button(lang, text.ButtonPayGiftCard), CallbackData: "payment:gift_card:" + planSlug}},
-		{{Text: text.Button(lang, text.ButtonPayStars), CallbackData: "payment:stars:" + planSlug}},
+	return paymentMethodKeyboardOptions(lang, planSlug, admin, true)
+}
+
+func paymentMethodKeyboardOptions(lang, planSlug string, admin, giftCardsEnabled bool) models.ReplyMarkup {
+	keyboard := [][]models.InlineKeyboardButton{}
+	if giftCardsEnabled {
+		keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonPayGiftCard), CallbackData: "payment:gift_card:" + planSlug}})
 	}
+	keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonPayStars), CallbackData: "payment:stars:" + planSlug}})
 	if admin {
 		keyboard = append(keyboard,
 			[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonPayTelegramWallet), CallbackData: "payment:ton:" + planSlug}},
