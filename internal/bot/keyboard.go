@@ -6,6 +6,10 @@ import (
 	"wiki-subscription/internal/text"
 )
 
+// gramPaymentEnabled keeps the completed Gram payment flow dormant until it is
+// intentionally enabled again. Revert the dedicated hiding commit to restore it.
+const gramPaymentEnabled = false
+
 func planKeyboard(lang string, activeSubscription bool) models.ReplyMarkup {
 	keyboard := [][]models.InlineKeyboardButton{
 		[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonSubscribeOneMonth), CallbackData: "plan:1m"}},
@@ -102,7 +106,7 @@ func paymentMethodKeyboardOptions(lang, planSlug string, admin, giftCardsEnabled
 		keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonPayGiftCard), CallbackData: "payment:gift_card:" + planSlug}})
 	}
 	keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonPayStars), CallbackData: "payment:stars:" + planSlug}})
-	if admin {
+	if admin && gramPaymentEnabled {
 		keyboard = append(keyboard,
 			[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonPayTelegramWallet), CallbackData: "payment:ton:" + planSlug}},
 		)
@@ -158,7 +162,6 @@ func planSubscriptionOptionsKeyboard(lang, slug string) models.ReplyMarkup {
 		InlineKeyboard: [][]models.InlineKeyboardButton{
 			{{Text: text.Button(lang, text.ButtonPriceOneMonth), CallbackData: "admin:subscription:price:" + slug}},
 			{{Text: text.Button(lang, text.ButtonPriceStars), CallbackData: "admin:subscription:stars_price:" + slug}},
-			{{Text: text.Button(lang, text.ButtonPriceGram), CallbackData: "admin:subscription:gram_price:" + slug}},
 			{{Text: text.Button(lang, text.ButtonPurchaseVideo), CallbackData: "admin:subscription:video:" + slug}},
 			{{Text: text.Button(lang, text.ButtonGiftStoreLink), CallbackData: "admin:subscription:gift_store_link:" + slug}},
 			{{Text: text.Button(lang, text.ButtonGiftCardDescription), CallbackData: "admin:subscription:gift_card_description:" + slug}},

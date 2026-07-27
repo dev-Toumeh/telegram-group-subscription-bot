@@ -173,13 +173,12 @@ func TestManualLinkCreatedKeyboardReturnsToPreviousMarkup(t *testing.T) {
 	}
 }
 
-func TestPaymentMethodKeyboardForAdminHasGiftStarsTONAndMainMenu(t *testing.T) {
+func TestPaymentMethodKeyboardForAdminHidesDormantGramPayment(t *testing.T) {
 	keyboard := asInlineKeyboard(t, paymentMethodKeyboard("en", "3m", true))
 
 	want := []string{
 		"payment:gift_card:3m",
 		"payment:stars:3m",
-		"payment:ton:3m",
 		"menu:main",
 	}
 	if len(keyboard.InlineKeyboard) != len(want) {
@@ -371,7 +370,6 @@ func TestPlanSubscriptionOptionsKeyboardHasPlanEditableOptions(t *testing.T) {
 	want := []string{
 		"admin:subscription:price:3m",
 		"admin:subscription:stars_price:3m",
-		"admin:subscription:gram_price:3m",
 		"admin:subscription:video:3m",
 		"admin:subscription:gift_store_link:3m",
 		"admin:subscription:gift_card_description:3m",
