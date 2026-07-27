@@ -826,6 +826,26 @@ func (a *App) replaceText(ctx context.Context, chatID int64, messageID int, valu
 	}
 }
 
+func (a *App) replaceHTMLText(ctx context.Context, chatID int64, messageID int, value string, markup models.ReplyMarkup) {
+	_, err := a.bot.EditMessageText(ctx, &tgbot.EditMessageTextParams{
+		ChatID:      chatID,
+		MessageID:   messageID,
+		Text:        value,
+		ParseMode:   models.ParseModeHTML,
+		ReplyMarkup: markup,
+	})
+	a.logTelegram("EditMessageText(html)", chatID, messageID, value, markup, err)
+	if err != nil && strings.Contains(strings.ToLower(err.Error()), "no text") {
+		_, sendErr := a.bot.SendMessage(ctx, &tgbot.SendMessageParams{
+			ChatID:      chatID,
+			Text:        value,
+			ParseMode:   models.ParseModeHTML,
+			ReplyMarkup: markup,
+		})
+		a.logTelegram("SendMessage(html)", chatID, 0, value, markup, sendErr)
+	}
+}
+
 func (a *App) sendText(ctx context.Context, chatID int64, value string, markup models.ReplyMarkup) {
 	_, err := a.bot.SendMessage(ctx, &tgbot.SendMessageParams{
 		ChatID:      chatID,
@@ -1173,7 +1193,7 @@ func (a *App) startTONPayment(ctx context.Context, chatID int64, messageID int, 
 	}
 	log.Printf("[PAYMENT] ton start user=%d plan=%s amount=%s comment=%s", userID, slug, plan.AmountTON, comment)
 	walletURL := "https://t.me/wallet"
-	a.replaceText(ctx, chatID, messageID, text.Message(lang, text.MessageTONPaymentInstructions, planLabel(lang, slug), plan.AmountTON, a.cfg.TONReceiveAddress, comment), tonPaymentKeyboard(lang, walletURL))
+	a.replaceHTMLText(ctx, chatID, messageID, text.Message(lang, text.MessageTONPaymentInstructions, planLabel(lang, slug), plan.AmountTON, html.EscapeString(a.cfg.TONReceiveAddress), html.EscapeString(comment)), tonPaymentKeyboard(lang, walletURL))
 }
 
 func (a *App) checkTONPayment(ctx context.Context, chatID int64, userID int64, lang string) {
@@ -1327,6 +1347,10 @@ func (a *App) handleAdminCallback(ctx context.Context, b *tgbot.Bot, update *mod
 		slug := strings.TrimPrefix(data, "admin:subscription:stars_price:")
 		_ = a.setPendingTextKey(ctx, user.ID, planSettingKey(slug, "stars"))
 		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPlanStarsPrice), planOptionPromptKeyboard(lang, slug))
+	case strings.HasPrefix(data, "admin:subscription:gram_price:"):
+		slug := strings.TrimPrefix(data, "admin:subscription:gram_price:")
+		_ = a.setPendingTextKey(ctx, user.ID, planSettingKey(slug, "ton"))
+		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPlanGramPrice), planOptionPromptKeyboard(lang, slug))
 	case strings.HasPrefix(data, "admin:subscription:video:"):
 		slug := strings.TrimPrefix(data, "admin:subscription:video:")
 		_ = a.setPendingVideoKey(ctx, user.ID, planSettingKey(slug, "purchase_video"))
@@ -1405,6 +1429,7 @@ func (a *App) planSubscriptionOptionsText(lang, slug string) string {
 		planLabel(lang, slug),
 		emptyDash(a.planPrice(slug)),
 		emptyDash(a.planStarsPrice(slug)),
+		emptyDash(a.planGramPrice(slug)),
 		configuredLabel(lang, a.planPurchaseVideo(slug) != ""),
 		emptyDash(a.planGiftStoreLink(slug)),
 	)
@@ -1420,6 +1445,11 @@ func (a *App) savePendingTextSetting(ctx context.Context, key, value string) err
 		amount, err := strconv.Atoi(value)
 		if err != nil || amount <= 0 {
 			return fmt.Errorf("invalid Stars price")
+		}
+	case "plan_1m_ton", "plan_3m_ton", "plan_6m_ton":
+		amount, err := paymentflow.TONToNano(value)
+		if err != nil || amount.Sign() <= 0 {
+			return fmt.Errorf("invalid Gram price")
 		}
 	case "plan_1m_gift_store_link", "plan_3m_gift_store_link", "plan_6m_gift_store_link":
 		if !strings.HasPrefix(value, "https://") && !strings.HasPrefix(value, "http://") {
@@ -1447,7 +1477,7 @@ func (a *App) giftCardDescriptionPromptText(ctx context.Context, lang, slug stri
 
 func planSubscriptionOptionSlug(key string) (string, bool) {
 	for _, slug := range []string{"1m", "3m", "6m"} {
-		for _, field := range []string{"usdc", "stars", "gift_store_link", "gift_card_description"} {
+		for _, field := range []string{"usdc", "stars", "ton", "gift_store_link", "gift_card_description"} {
 			if key == planSettingKey(slug, field) {
 				return slug, true
 			}
@@ -1524,6 +1554,19 @@ func (a *App) planStarsPrice(slug string) string {
 		return a.cfg.Plan3MStars
 	case "6m":
 		return a.cfg.Plan6MStars
+	default:
+		return ""
+	}
+}
+
+func (a *App) planGramPrice(slug string) string {
+	switch slug {
+	case "1m":
+		return a.cfg.Plan1MTON
+	case "3m":
+		return a.cfg.Plan3MTON
+	case "6m":
+		return a.cfg.Plan6MTON
 	default:
 		return ""
 	}

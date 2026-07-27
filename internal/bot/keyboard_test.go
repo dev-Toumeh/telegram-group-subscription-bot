@@ -371,6 +371,7 @@ func TestPlanSubscriptionOptionsKeyboardHasPlanEditableOptions(t *testing.T) {
 	want := []string{
 		"admin:subscription:price:3m",
 		"admin:subscription:stars_price:3m",
+		"admin:subscription:gram_price:3m",
 		"admin:subscription:video:3m",
 		"admin:subscription:gift_store_link:3m",
 		"admin:subscription:gift_card_description:3m",

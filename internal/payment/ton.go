@@ -27,7 +27,7 @@ type TONPayment struct {
 
 func NewTONClient(baseURL, apiKey string) *TONClient {
 	if strings.TrimSpace(baseURL) == "" {
-		baseURL = "https://toncenter.com/api/v2"
+		baseURL = "https://toncenter.com/api/v3"
 	}
 	return &TONClient{
 		baseURL:    strings.TrimRight(baseURL, "/"),
@@ -89,14 +89,15 @@ func (c *TONClient) FindPayment(ctx context.Context, address, amountTON, comment
 	if err != nil {
 		return TONPayment{}, false, err
 	}
-	endpoint, err := url.Parse(c.baseURL + "/getTransactions")
+	endpoint, err := url.Parse(c.baseURL + "/transactions")
 	if err != nil {
 		return TONPayment{}, false, err
 	}
 	query := endpoint.Query()
-	query.Set("address", address)
+	query.Set("account", address)
+	query.Set("start_utime", fmt.Sprintf("%d", since.UTC().Unix()))
 	query.Set("limit", "50")
-	query.Set("archival", "true")
+	query.Set("sort", "desc")
 	endpoint.RawQuery = query.Encode()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
@@ -116,54 +117,71 @@ func (c *TONClient) FindPayment(ctx context.Context, address, amountTON, comment
 		return TONPayment{}, false, fmt.Errorf("toncenter http %d", resp.StatusCode)
 	}
 
-	var response toncenterTransactionsResponse
+	var response toncenterV3TransactionsResponse
 	if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
 		return TONPayment{}, false, err
 	}
-	if !response.OK {
-		return TONPayment{}, false, fmt.Errorf("toncenter response not ok: %s", response.Error)
-	}
 
-	for _, tx := range response.Result {
-		if tx.UTime < since.UTC().Unix() {
+	for _, tx := range response.Transactions {
+		if tx.Now < since.UTC().Unix() {
 			continue
 		}
-		if !strings.EqualFold(strings.TrimSpace(tx.InMsg.Destination), strings.TrimSpace(address)) {
+		if tx.InMsg == nil || !tonAddressMatches(tx.InMsg.Destination, address, response.AddressBook) {
 			continue
 		}
 		valueNano, ok := new(big.Int).SetString(tx.InMsg.Value, 10)
 		if !ok || valueNano.Cmp(expectedNano) < 0 {
 			continue
 		}
-		if strings.TrimSpace(tx.InMsg.MsgData.Text) != strings.TrimSpace(comment) {
+		if tx.InMsg.MessageContent == nil || tx.InMsg.MessageContent.Decoded == nil ||
+			tx.InMsg.MessageContent.Decoded.Type != "text_comment" ||
+			strings.TrimSpace(tx.InMsg.MessageContent.Decoded.Comment) != strings.TrimSpace(comment) {
 			continue
 		}
-		return TONPayment{TxHash: tx.TransactionID.Hash}, true, nil
+		return TONPayment{TxHash: tx.Hash}, true, nil
 	}
 
 	return TONPayment{}, false, nil
 }
 
-type toncenterTransactionsResponse struct {
-	OK     bool                       `json:"ok"`
-	Error  string                     `json:"error"`
-	Result []toncenterTransactionItem `json:"result"`
+type toncenterV3TransactionsResponse struct {
+	Transactions []toncenterV3Transaction      `json:"transactions"`
+	AddressBook  map[string]toncenterV3Address `json:"address_book"`
 }
 
-type toncenterTransactionItem struct {
-	UTime         int64 `json:"utime"`
-	TransactionID struct {
-		Hash string `json:"hash"`
-	} `json:"transaction_id"`
-	InMsg struct {
-		Source      string `json:"source"`
-		Destination string `json:"destination"`
-		Value       string `json:"value"`
-		MsgData     struct {
-			Type string `json:"@type"`
-			Text string `json:"text"`
-		} `json:"msg_data"`
-	} `json:"in_msg"`
+type toncenterV3Address struct {
+	UserFriendly string `json:"user_friendly"`
+}
+
+type toncenterV3Transaction struct {
+	Hash  string                  `json:"hash"`
+	Now   int64                   `json:"now"`
+	InMsg *toncenterV3MessageItem `json:"in_msg"`
+}
+
+type toncenterV3MessageItem struct {
+	Destination    string                     `json:"destination"`
+	Value          string                     `json:"value"`
+	MessageContent *toncenterV3MessageContent `json:"message_content"`
+}
+
+type toncenterV3MessageContent struct {
+	Decoded *toncenterV3DecodedMessage `json:"decoded"`
+}
+
+type toncenterV3DecodedMessage struct {
+	Type    string `json:"type"`
+	Comment string `json:"comment"`
+}
+
+func tonAddressMatches(transactionAddress, configuredAddress string, addressBook map[string]toncenterV3Address) bool {
+	transactionAddress = strings.TrimSpace(transactionAddress)
+	configuredAddress = strings.TrimSpace(configuredAddress)
+	if strings.EqualFold(transactionAddress, configuredAddress) {
+		return true
+	}
+	address, ok := addressBook[transactionAddress]
+	return ok && strings.TrimSpace(address.UserFriendly) == configuredAddress
 }
 
 func ParseRFC3339Time(value string) time.Time {

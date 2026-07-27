@@ -28,6 +28,7 @@ const (
 	ButtonPurchaseVideo          Key = "button_purchase_video"
 	ButtonPriceOneMonth          Key = "button_price_one_month"
 	ButtonPriceStars             Key = "button_price_stars"
+	ButtonPriceGram              Key = "button_price_gram"
 	ButtonPriceThreeMonths       Key = "button_price_three_months"
 	ButtonPriceSixMonths         Key = "button_price_six_months"
 	ButtonGiftStoreLink          Key = "button_gift_store_link"
@@ -74,6 +75,7 @@ var buttons = map[Key]map[Lang]string{
 	ButtonPurchaseVideo:          {AR: "🛒 تحديث فيديو وصف بطاقة الهدية", DE: "🛒 Geschenkkarten-Video aktualisieren", EN: "🛒 Update Gift Card Description Video", ES: "🛒 Actualizar vídeo de tarjeta regalo", FR: "🛒 Mettre à jour la vidéo de la carte cadeau"},
 	ButtonPriceOneMonth:          {AR: "💵 تحديث تكلفة بطاقة الهدية", DE: "💵 Geschenkkartenpreis aktualisieren", EN: "💵 Update Gift Card Cost", ES: "💵 Actualizar coste de tarjeta", FR: "💵 Mettre à jour le coût de la carte"},
 	ButtonPriceStars:             {AR: "⭐ تحديث السعر بالنجوم", DE: "⭐ Preis in Stars aktualisieren", EN: "⭐ Update Price in Stars", ES: "⭐ Actualizar precio en Stars", FR: "⭐ Mettre à jour le prix en Stars"},
+	ButtonPriceGram:              {AR: "💎 تحديث سعر Gram", DE: "💎 Gram-Preis aktualisieren", EN: "💎 Update Gram Price", ES: "💎 Actualizar precio en Gram", FR: "💎 Mettre à jour le prix Gram"},
 	ButtonPriceThreeMonths:       {AR: "💵 سعر 3 أشهر", DE: "💵 Preis für 3 Monate", EN: "💵 3 Months Price", ES: "💵 Precio de 3 meses", FR: "💵 Prix pour 3 mois"},
 	ButtonPriceSixMonths:         {AR: "💵 سعر 6 أشهر", DE: "💵 Preis für 6 Monate", EN: "💵 6 Months Price", ES: "💵 Precio de 6 meses", FR: "💵 Prix pour 6 mois"},
 	ButtonGiftStoreLink:          {AR: "🔗 رابط متجر الهدية", DE: "🔗 Link zum Geschenkkarten-Shop", EN: "🔗 Gift Store Link", ES: "🔗 Enlace de tienda", FR: "🔗 Lien vers la boutique"},

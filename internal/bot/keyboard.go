@@ -158,6 +158,7 @@ func planSubscriptionOptionsKeyboard(lang, slug string) models.ReplyMarkup {
 		InlineKeyboard: [][]models.InlineKeyboardButton{
 			{{Text: text.Button(lang, text.ButtonPriceOneMonth), CallbackData: "admin:subscription:price:" + slug}},
 			{{Text: text.Button(lang, text.ButtonPriceStars), CallbackData: "admin:subscription:stars_price:" + slug}},
+			{{Text: text.Button(lang, text.ButtonPriceGram), CallbackData: "admin:subscription:gram_price:" + slug}},
 			{{Text: text.Button(lang, text.ButtonPurchaseVideo), CallbackData: "admin:subscription:video:" + slug}},
 			{{Text: text.Button(lang, text.ButtonGiftStoreLink), CallbackData: "admin:subscription:gift_store_link:" + slug}},
 			{{Text: text.Button(lang, text.ButtonGiftCardDescription), CallbackData: "admin:subscription:gift_card_description:" + slug}},

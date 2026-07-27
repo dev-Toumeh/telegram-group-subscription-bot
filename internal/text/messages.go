@@ -39,6 +39,7 @@ const (
 	MessageSendGiftCodeImage             Key = "message_send_gift_code_image"
 	MessageSendPlanPrice                 Key = "message_send_plan_price"
 	MessageSendPlanStarsPrice            Key = "message_send_plan_stars_price"
+	MessageSendPlanGramPrice             Key = "message_send_plan_gram_price"
 	MessageSendGiftStoreLink             Key = "message_send_gift_store_link"
 	MessageGiftCardDescriptionPrompt     Key = "message_gift_card_description_prompt"
 	MessageCurrentGiftCardDescription    Key = "message_current_gift_card_description"
@@ -196,11 +197,11 @@ var messages = map[Key]map[Lang]string{
 		FR: "Options d'abonnement" + menuDivider + "Choisissez l'abonnement à modifier.",
 	},
 	MessagePlanSubscriptionOptions: {
-		AR: "خيارات %s" + menuDivider + "السعر: %s USDC\nالسعر بالنجوم: %s Stars\nفيديو الشراء: %s\nرابط متجر الهدية:\n%s",
-		DE: "%s Optionen" + menuDivider + "Preis: %s USDC\nStars-Preis: %s Stars\nKaufvideo: %s\nShop-Link:\n%s",
-		EN: "%s options" + menuDivider + "Price: %s USDC\nStars price: %s Stars\nPurchase video: %s\nGift store link:\n%s",
-		ES: "Opciones de %s" + menuDivider + "Precio: %s USDC\nPrecio en Stars: %s Stars\nVídeo de compra: %s\nEnlace de tienda:\n%s",
-		FR: "Options %s" + menuDivider + "Prix : %s USDC\nPrix en Stars : %s Stars\nVidéo d'achat : %s\nLien boutique :\n%s",
+		AR: "خيارات %s" + menuDivider + "السعر: %s USDC\nالسعر بالنجوم: %s Stars\nالسعر بـ Gram: %s GRAM\nفيديو الشراء: %s\nرابط متجر الهدية:\n%s",
+		DE: "%s Optionen" + menuDivider + "Preis: %s USDC\nStars-Preis: %s Stars\nGram-Preis: %s GRAM\nKaufvideo: %s\nShop-Link:\n%s",
+		EN: "%s options" + menuDivider + "Price: %s USDC\nStars price: %s Stars\nGram price: %s GRAM\nPurchase video: %s\nGift store link:\n%s",
+		ES: "Opciones de %s" + menuDivider + "Precio: %s USDC\nPrecio en Stars: %s Stars\nPrecio en Gram: %s GRAM\nVídeo de compra: %s\nEnlace de tienda:\n%s",
+		FR: "Options %s" + menuDivider + "Prix : %s USDC\nPrix en Stars : %s Stars\nPrix en Gram : %s GRAM\nVidéo d'achat : %s\nLien boutique :\n%s",
 	},
 	MessageManualLinksTitle: {
 		AR: "روابط البيع اليدوي" + menuDivider + "اختر مدة الاشتراك لإنشاء رابط بيع يدوي. الرابط صالح لأول مستخدم يدخل منه فقط.",
@@ -348,6 +349,13 @@ var messages = map[Key]map[Lang]string{
 		EN: "Send the new Telegram Stars price for this plan. Example: 500",
 		ES: "Envía el nuevo precio en Telegram Stars. Ejemplo: 500",
 		FR: "Envoyez le nouveau prix en Telegram Stars. Exemple : 500",
+	},
+	MessageSendPlanGramPrice: {
+		AR: "أرسل سعر Gram الجديد لهذه الخطة. مثال: 1.5",
+		DE: "Sende den neuen Gram-Preis für diesen Plan. Beispiel: 1.5",
+		EN: "Send the new Gram price for this plan. Example: 1.5",
+		ES: "Envía el nuevo precio en Gram para este plan. Ejemplo: 1.5",
+		FR: "Envoyez le nouveau prix en Gram pour cet abonnement. Exemple : 1.5",
 	},
 	MessageSendGiftStoreLink: {
 		AR: "أرسل رابط المتجر الذي يمكن للمستخدم شراء بطاقة الهدية منه.",
@@ -672,11 +680,11 @@ var messages = map[Key]map[Lang]string{
 		FR: "Abonnement %s" + menuDivider + "Choisissez un moyen de paiement.\n\nCarte cadeau : %s USDC\nTelegram Stars : %s Stars",
 	},
 	MessageTONPaymentInstructions: {
-		AR: "💎 الدفع بمحفظة تيليجرام\n\nالخطة: %s\nالمبلغ: %s TON\n\nأرسل المبلغ إلى العنوان:\n%s\n\nتعليق الدفع:\n%s\n\nبعد إتمام الدفع اضغط زر التحقق من الدفع.",
-		DE: "💎 Zahlung mit Telegram Wallet\n\nPlan: %s\nBetrag: %s TON\n\nSende an:\n%s\n\nZahlungskommentar:\n%s\n\nDrücke danach auf Zahlung prüfen.",
-		EN: "💎 Telegram Wallet payment\n\nPlan: %s\nAmount: %s TON\n\nSend the amount to:\n%s\n\nPayment comment:\n%s\n\nAfter paying, press Check Payment.",
-		ES: "💎 Pago con Telegram Wallet\n\nPlan: %s\nImporte: %s TON\n\nEnvía a:\n%s\n\nComentario:\n%s\n\nDespués pulsa Comprobar pago.",
-		FR: "💎 Paiement avec Telegram Wallet\n\nFormule : %s\nMontant : %s TON\n\nEnvoyez à :\n%s\n\nCommentaire :\n%s\n\nEnsuite, appuyez sur Vérifier le paiement.",
+		AR: "💎 الدفع بمحفظة تيليجرام\n\nالخطة: %s\nالمبلغ: %s GRAM\n\nأرسل المبلغ إلى العنوان:\n<code>%s</code>\n\nتعليق الدفع:\n<code>%s</code>\n\nبعد إتمام الدفع اضغط زر التحقق من الدفع.",
+		DE: "💎 Zahlung mit Telegram Wallet\n\nPlan: %s\nBetrag: %s GRAM\n\nSende an:\n<code>%s</code>\n\nZahlungskommentar:\n<code>%s</code>\n\nDrücke danach auf Zahlung prüfen.",
+		EN: "💎 Telegram Wallet payment\n\nPlan: %s\nAmount: %s GRAM\n\nSend the amount to:\n<code>%s</code>\n\nPayment comment:\n<code>%s</code>\n\nAfter paying, press Check Payment.",
+		ES: "💎 Pago con Telegram Wallet\n\nPlan: %s\nImporte: %s GRAM\n\nEnvía a:\n<code>%s</code>\n\nComentario:\n<code>%s</code>\n\nDespués pulsa Comprobar pago.",
+		FR: "💎 Paiement avec Telegram Wallet\n\nFormule : %s\nMontant : %s GRAM\n\nEnvoyez à :\n<code>%s</code>\n\nCommentaire :\n<code>%s</code>\n\nEnsuite, appuyez sur Vérifier le paiement.",
 	},
 	MessageTONPaymentMissingConfig: {
 		AR: "الدفع بمحفظة تيليجرام غير متاح حالياً. حاول طريقة بطاقة الهدية.",

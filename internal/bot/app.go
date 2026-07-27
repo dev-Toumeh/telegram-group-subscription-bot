@@ -546,6 +546,18 @@ func (a *App) setSubscriptionOption(ctx context.Context, key, value string) erro
 		a.cfg.Plan6MStars = value
 		a.plans.SetStarsAmount("6m", value)
 		return nil
+	case "plan_1m_ton":
+		a.cfg.Plan1MTON = value
+		a.plans.SetTONAmount("1m", value)
+		return nil
+	case "plan_3m_ton":
+		a.cfg.Plan3MTON = value
+		a.plans.SetTONAmount("3m", value)
+		return nil
+	case "plan_6m_ton":
+		a.cfg.Plan6MTON = value
+		a.plans.SetTONAmount("6m", value)
+		return nil
 	case "gift_store_link":
 		a.cfg.GiftStoreLink = value
 		return nil
