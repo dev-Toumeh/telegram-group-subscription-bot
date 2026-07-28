@@ -40,6 +40,7 @@ const (
 	MessageSendPlanPrice                 Key = "message_send_plan_price"
 	MessageSendPlanStarsPrice            Key = "message_send_plan_stars_price"
 	MessageSendPlanGramPrice             Key = "message_send_plan_gram_price"
+	MessageSendPlanUSDTPrice             Key = "message_send_plan_usdt_price"
 	MessageSendGiftStoreLink             Key = "message_send_gift_store_link"
 	MessageGiftCardDescriptionPrompt     Key = "message_gift_card_description_prompt"
 	MessageCurrentGiftCardDescription    Key = "message_current_gift_card_description"
@@ -90,6 +91,10 @@ const (
 	MessageTONPaymentMissingConfig       Key = "message_ton_payment_missing_config"
 	MessageTONPaymentNotFound            Key = "message_ton_payment_not_found"
 	MessageTONPaymentExpired             Key = "message_ton_payment_expired"
+	MessageUSDTPaymentInstructions       Key = "message_usdt_payment_instructions"
+	MessageUSDTPaymentMissingConfig      Key = "message_usdt_payment_missing_config"
+	MessageUSDTPaymentNotFound           Key = "message_usdt_payment_not_found"
+	MessageUSDTPaymentExpired            Key = "message_usdt_payment_expired"
 	MessageStarsPaymentMissingConfig     Key = "message_stars_payment_missing_config"
 	MessageStarsInvoiceTitle             Key = "message_stars_invoice_title"
 	MessageStarsInvoiceDescription       Key = "message_stars_invoice_description"
@@ -197,11 +202,11 @@ var messages = map[Key]map[Lang]string{
 		FR: "Options d'abonnement" + menuDivider + "Choisissez l'abonnement à modifier.",
 	},
 	MessagePlanSubscriptionOptions: {
-		AR: "خيارات %s" + menuDivider + "السعر: %s USDC\nالسعر بالنجوم: %s Stars\nالسعر بـ Gram: %s GRAM\nفيديو الشراء: %s\nرابط متجر الهدية:\n%s",
-		DE: "%s Optionen" + menuDivider + "Preis: %s USDC\nStars-Preis: %s Stars\nGram-Preis: %s GRAM\nKaufvideo: %s\nShop-Link:\n%s",
-		EN: "%s options" + menuDivider + "Price: %s USDC\nStars price: %s Stars\nGram price: %s GRAM\nPurchase video: %s\nGift store link:\n%s",
-		ES: "Opciones de %s" + menuDivider + "Precio: %s USDC\nPrecio en Stars: %s Stars\nPrecio en Gram: %s GRAM\nVídeo de compra: %s\nEnlace de tienda:\n%s",
-		FR: "Options %s" + menuDivider + "Prix : %s USDC\nPrix en Stars : %s Stars\nPrix en Gram : %s GRAM\nVidéo d'achat : %s\nLien boutique :\n%s",
+		AR: "خيارات %s" + menuDivider + "السعر: %s USDC\nالسعر بالنجوم: %s Stars\nسعر USDT: %s USDT\nفيديو الشراء: %s\nرابط متجر الهدية:\n%s",
+		DE: "%s Optionen" + menuDivider + "Preis: %s USDC\nStars-Preis: %s Stars\nUSDT-Preis: %s USDT\nKaufvideo: %s\nShop-Link:\n%s",
+		EN: "%s options" + menuDivider + "Price: %s USDC\nStars price: %s Stars\nUSDT price: %s USDT\nPurchase video: %s\nGift store link:\n%s",
+		ES: "Opciones de %s" + menuDivider + "Precio: %s USDC\nPrecio en Stars: %s Stars\nPrecio en USDT: %s USDT\nVídeo de compra: %s\nEnlace de tienda:\n%s",
+		FR: "Options %s" + menuDivider + "Prix : %s USDC\nPrix en Stars : %s Stars\nPrix USDT : %s USDT\nVidéo d'achat : %s\nLien boutique :\n%s",
 	},
 	MessageManualLinksTitle: {
 		AR: "روابط البيع اليدوي" + menuDivider + "اختر مدة الاشتراك لإنشاء رابط بيع يدوي. الرابط صالح لأول مستخدم يدخل منه فقط.",
@@ -356,6 +361,9 @@ var messages = map[Key]map[Lang]string{
 		EN: "Send the new Gram price for this plan. Example: 1.5",
 		ES: "Envía el nuevo precio en Gram para este plan. Ejemplo: 1.5",
 		FR: "Envoyez le nouveau prix en Gram pour cet abonnement. Exemple : 1.5",
+	},
+	MessageSendPlanUSDTPrice: {
+		AR: "أرسل سعر USDT الجديد لهذه الخطة. مثال: 25", DE: "Sende den neuen USDT-Preis für diesen Plan. Beispiel: 25", EN: "Send the new USDT price for this plan. Example: 25", ES: "Envía el nuevo precio USDT para este plan. Ejemplo: 25", FR: "Envoyez le nouveau prix USDT pour cet abonnement. Exemple : 25",
 	},
 	MessageSendGiftStoreLink: {
 		AR: "أرسل رابط المتجر الذي يمكن للمستخدم شراء بطاقة الهدية منه.",
@@ -673,11 +681,11 @@ var messages = map[Key]map[Lang]string{
 		FR: "Vous avez envoyé le code cadeau au lieu du code de vérification.\n\nEnvoyez d'abord le code facultatif à 16 chiffres.\nExemple :\n1234567890123456\n\nSinon, passez au code cadeau.",
 	},
 	MessageChoosePaymentMethod: {
-		AR: "خطة %s" + menuDivider + "اختر طريقة الدفع.\n\nالسعر ببطاقة الهدية: %s USDC\nالسعر بنجوم تيليجرام: %s Stars",
-		DE: "%s Abonnement" + menuDivider + "Wähle eine Zahlungsmethode.\n\nGeschenkkarte: %s USDC\nTelegram Stars: %s Stars",
-		EN: "%s subscription" + menuDivider + "Choose a payment method.\n\nGift card price: %s USDC\nTelegram Stars price: %s Stars",
-		ES: "Suscripción %s" + menuDivider + "Elige un método de pago.\n\nTarjeta regalo: %s USDC\nTelegram Stars: %s Stars",
-		FR: "Abonnement %s" + menuDivider + "Choisissez un moyen de paiement.\n\nCarte cadeau : %s USDC\nTelegram Stars : %s Stars",
+		AR: "خطة %s" + menuDivider + "اختر طريقة الدفع.\n\nالسعر ببطاقة الهدية: %s USDC\nسعر USDT: %s USDT\nالسعر بنجوم تيليجرام: %s Stars",
+		DE: "%s Abonnement" + menuDivider + "Wähle eine Zahlungsmethode.\n\nGeschenkkarte: %s USDC\nUSDT: %s USDT\nTelegram Stars: %s Stars",
+		EN: "%s subscription" + menuDivider + "Choose a payment method.\n\nGift card price: %s USDC\nUSDT price: %s USDT\nTelegram Stars price: %s Stars",
+		ES: "Suscripción %s" + menuDivider + "Elige un método de pago.\n\nTarjeta regalo: %s USDC\nUSDT: %s USDT\nTelegram Stars: %s Stars",
+		FR: "Abonnement %s" + menuDivider + "Choisissez un moyen de paiement.\n\nCarte cadeau : %s USDC\nUSDT : %s USDT\nTelegram Stars : %s Stars",
 	},
 	MessageTONPaymentInstructions: {
 		AR: "💎 الدفع بمحفظة تيليجرام\n\nالخطة: %s\nالمبلغ: %s GRAM\n\nأرسل المبلغ إلى العنوان:\n<code>%s</code>\n\nتعليق الدفع:\n<code>%s</code>\n\nبعد إتمام الدفع اضغط زر التحقق من الدفع.",
@@ -707,6 +715,12 @@ var messages = map[Key]map[Lang]string{
 		ES: "Esta solicitud de pago venció. Elige el plan de nuevo.",
 		FR: "Cette demande de paiement a expiré. Choisissez à nouveau l'abonnement.",
 	},
+	MessageUSDTPaymentInstructions: {
+		AR: "💵 الدفع بـ USDT على TON\n\nالخطة: %s\nالمبلغ: %s USDT\n\nأرسل USDT على شبكة TON إلى:\n<code>%s</code>\n\nتعليق الدفع:\n<code>%s</code>\n\nبعد إتمام الدفع اضغط زر التحقق من الدفع.", DE: "💵 USDT-Zahlung über TON\n\nPlan: %s\nBetrag: %s USDT\n\nSende USDT über TON an:\n<code>%s</code>\n\nZahlungskommentar:\n<code>%s</code>\n\nDrücke danach auf Zahlung prüfen.", EN: "💵 USDT payment on TON\n\nPlan: %s\nAmount: %s USDT\n\nSend USDT on the TON network to:\n<code>%s</code>\n\nPayment comment:\n<code>%s</code>\n\nAfter paying, press Check Payment.", ES: "💵 Pago USDT en TON\n\nPlan: %s\nImporte: %s USDT\n\nEnvía USDT por la red TON a:\n<code>%s</code>\n\nComentario:\n<code>%s</code>\n\nDespués pulsa Comprobar pago.", FR: "💵 Paiement USDT sur TON\n\nFormule : %s\nMontant : %s USDT\n\nEnvoyez USDT sur le réseau TON à :\n<code>%s</code>\n\nCommentaire :\n<code>%s</code>\n\nEnsuite, appuyez sur Vérifier le paiement.",
+	},
+	MessageUSDTPaymentMissingConfig: {AR: "الدفع بـ USDT غير متاح حالياً.", DE: "USDT-Zahlung ist derzeit nicht verfügbar.", EN: "USDT payment is not available right now.", ES: "El pago con USDT no está disponible.", FR: "Le paiement USDT n'est pas disponible."},
+	MessageUSDTPaymentNotFound:      {AR: "لم يتم العثور على دفع USDT بعد. تأكد من المبلغ والتعليق ثم حاول مجدداً.", DE: "Die USDT-Zahlung wurde noch nicht gefunden. Prüfe Betrag und Kommentar.", EN: "The USDT payment was not found yet. Check the amount and payment comment, then try again.", ES: "Aún no se encontró el pago USDT. Comprueba importe y comentario.", FR: "Le paiement USDT n'a pas encore été trouvé. Vérifiez le montant et le commentaire."},
+	MessageUSDTPaymentExpired:       {AR: "انتهت صلاحية طلب الدفع بـ USDT. اختر الخطة مرة أخرى.", DE: "Diese USDT-Zahlungsanforderung ist abgelaufen. Wähle den Plan erneut.", EN: "This USDT payment request expired. Choose the plan again.", ES: "Esta solicitud de pago USDT venció. Elige el plan de nuevo.", FR: "Cette demande de paiement USDT a expiré. Choisissez à nouveau l'abonnement."},
 	MessageStarsPaymentMissingConfig: {
 		AR: "الدفع بنجوم تيليجرام غير متاح حالياً. حاول طريقة بطاقة الهدية.",
 		DE: "Zahlung mit Telegram Stars ist derzeit nicht verfügbar. Nutze bitte die Geschenkkarte.",

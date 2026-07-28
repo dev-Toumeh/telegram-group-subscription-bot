@@ -97,13 +97,16 @@ func adminKeyboard(lang string) models.ReplyMarkup {
 }
 
 func paymentMethodKeyboard(lang, planSlug string, admin bool) models.ReplyMarkup {
-	return paymentMethodKeyboardOptions(lang, planSlug, admin, true)
+	return paymentMethodKeyboardOptions(lang, planSlug, admin, true, false)
 }
 
-func paymentMethodKeyboardOptions(lang, planSlug string, admin, giftCardsEnabled bool) models.ReplyMarkup {
+func paymentMethodKeyboardOptions(lang, planSlug string, admin, giftCardsEnabled, usdtEnabled bool) models.ReplyMarkup {
 	keyboard := [][]models.InlineKeyboardButton{}
 	if giftCardsEnabled {
 		keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonPayGiftCard), CallbackData: "payment:gift_card:" + planSlug}})
+	}
+	if usdtEnabled {
+		keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonPayUSDT), CallbackData: "payment:usdt:" + planSlug}})
 	}
 	keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonPayStars), CallbackData: "payment:stars:" + planSlug}})
 	if admin && gramPaymentEnabled {
@@ -116,12 +119,20 @@ func paymentMethodKeyboardOptions(lang, planSlug string, admin, giftCardsEnabled
 }
 
 func tonPaymentKeyboard(lang, walletURL string) models.ReplyMarkup {
+	return externalPaymentKeyboard(lang, walletURL, "payment:ton_check")
+}
+
+func usdtPaymentKeyboard(lang, walletURL string) models.ReplyMarkup {
+	return externalPaymentKeyboard(lang, walletURL, "payment:usdt_check")
+}
+
+func externalPaymentKeyboard(lang, walletURL, checkCallback string) models.ReplyMarkup {
 	keyboard := [][]models.InlineKeyboardButton{}
 	if walletURL != "" {
 		keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonOpenWallet), URL: walletURL}})
 	}
 	keyboard = append(keyboard,
-		[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonCheckPayment), CallbackData: "payment:ton_check"}},
+		[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonCheckPayment), CallbackData: checkCallback}},
 		[]models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonMainMenu), CallbackData: "menu:main"}},
 	)
 	return &models.InlineKeyboardMarkup{InlineKeyboard: keyboard}
@@ -162,6 +173,7 @@ func planSubscriptionOptionsKeyboard(lang, slug string) models.ReplyMarkup {
 		InlineKeyboard: [][]models.InlineKeyboardButton{
 			{{Text: text.Button(lang, text.ButtonPriceOneMonth), CallbackData: "admin:subscription:price:" + slug}},
 			{{Text: text.Button(lang, text.ButtonPriceStars), CallbackData: "admin:subscription:stars_price:" + slug}},
+			{{Text: text.Button(lang, text.ButtonPriceUSDT), CallbackData: "admin:subscription:usdt_price:" + slug}},
 			{{Text: text.Button(lang, text.ButtonPurchaseVideo), CallbackData: "admin:subscription:video:" + slug}},
 			{{Text: text.Button(lang, text.ButtonGiftStoreLink), CallbackData: "admin:subscription:gift_store_link:" + slug}},
 			{{Text: text.Button(lang, text.ButtonGiftCardDescription), CallbackData: "admin:subscription:gift_card_description:" + slug}},

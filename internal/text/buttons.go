@@ -29,6 +29,7 @@ const (
 	ButtonPriceOneMonth          Key = "button_price_one_month"
 	ButtonPriceStars             Key = "button_price_stars"
 	ButtonPriceGram              Key = "button_price_gram"
+	ButtonPriceUSDT              Key = "button_price_usdt"
 	ButtonPriceThreeMonths       Key = "button_price_three_months"
 	ButtonPriceSixMonths         Key = "button_price_six_months"
 	ButtonGiftStoreLink          Key = "button_gift_store_link"
@@ -43,6 +44,7 @@ const (
 	ButtonPayGiftCard            Key = "button_pay_gift_card"
 	ButtonPayStars               Key = "button_pay_stars"
 	ButtonPayTelegramWallet      Key = "button_pay_telegram_wallet"
+	ButtonPayUSDT                Key = "button_pay_usdt"
 	ButtonOpenWallet             Key = "button_open_wallet"
 	ButtonCheckPayment           Key = "button_check_payment"
 )
@@ -76,6 +78,7 @@ var buttons = map[Key]map[Lang]string{
 	ButtonPriceOneMonth:          {AR: "💵 تحديث تكلفة بطاقة الهدية", DE: "💵 Geschenkkartenpreis aktualisieren", EN: "💵 Update Gift Card Cost", ES: "💵 Actualizar coste de tarjeta", FR: "💵 Mettre à jour le coût de la carte"},
 	ButtonPriceStars:             {AR: "⭐ تحديث السعر بالنجوم", DE: "⭐ Preis in Stars aktualisieren", EN: "⭐ Update Price in Stars", ES: "⭐ Actualizar precio en Stars", FR: "⭐ Mettre à jour le prix en Stars"},
 	ButtonPriceGram:              {AR: "💎 تحديث سعر Gram", DE: "💎 Gram-Preis aktualisieren", EN: "💎 Update Gram Price", ES: "💎 Actualizar precio en Gram", FR: "💎 Mettre à jour le prix Gram"},
+	ButtonPriceUSDT:              {AR: "💵 تحديث سعر USDT", DE: "💵 USDT-Preis aktualisieren", EN: "💵 Update USDT Price", ES: "💵 Actualizar precio USDT", FR: "💵 Mettre à jour le prix USDT"},
 	ButtonPriceThreeMonths:       {AR: "💵 سعر 3 أشهر", DE: "💵 Preis für 3 Monate", EN: "💵 3 Months Price", ES: "💵 Precio de 3 meses", FR: "💵 Prix pour 3 mois"},
 	ButtonPriceSixMonths:         {AR: "💵 سعر 6 أشهر", DE: "💵 Preis für 6 Monate", EN: "💵 6 Months Price", ES: "💵 Precio de 6 meses", FR: "💵 Prix pour 6 mois"},
 	ButtonGiftStoreLink:          {AR: "🔗 رابط متجر الهدية", DE: "🔗 Link zum Geschenkkarten-Shop", EN: "🔗 Gift Store Link", ES: "🔗 Enlace de tienda", FR: "🔗 Lien vers la boutique"},
@@ -90,6 +93,7 @@ var buttons = map[Key]map[Lang]string{
 	ButtonPayGiftCard:            {AR: "🎁 الدفع ببطاقة الهدية (أرخص)", DE: "🎁 Mit Geschenkkarte zahlen (günstiger)", EN: "🎁 Pay using Gift Card (cheaper)", ES: "🎁 Pagar con tarjeta regalo (más barato)", FR: "🎁 Payer par carte cadeau (moins cher)"},
 	ButtonPayStars:               {AR: "⭐ الدفع بنجوم تيليجرام", DE: "⭐ Mit Telegram Stars zahlen", EN: "⭐ Pay with Telegram Stars", ES: "⭐ Pagar con Telegram Stars", FR: "⭐ Payer avec Telegram Stars"},
 	ButtonPayTelegramWallet:      {AR: "💎 الدفع بمحفظة تيليجرام", DE: "💎 Mit Telegram Wallet zahlen", EN: "💎 Pay with Telegram Wallet", ES: "💎 Pagar con Telegram Wallet", FR: "💎 Payer avec Telegram Wallet"},
+	ButtonPayUSDT:                {AR: "💵 الدفع بـ USDT", DE: "💵 Mit USDT zahlen", EN: "💵 Pay with USDT", ES: "💵 Pagar con USDT", FR: "💵 Payer avec USDT"},
 	ButtonOpenWallet:             {AR: "💎 فتح المحفظة", DE: "💎 Wallet öffnen", EN: "💎 Open Wallet", ES: "💎 Abrir Wallet", FR: "💎 Ouvrir Wallet"},
 	ButtonCheckPayment:           {AR: "✅ التحقق من الدفع", DE: "✅ Zahlung prüfen", EN: "✅ Check Payment", ES: "✅ Comprobar pago", FR: "✅ Vérifier le paiement"},
 }

@@ -37,6 +37,9 @@ type Config struct {
 	Plan1MTON             string
 	Plan3MTON             string
 	Plan6MTON             string
+	Plan1MUSDT            string
+	Plan3MUSDT            string
+	Plan6MUSDT            string
 	Plan1MStars           string
 	Plan3MStars           string
 	Plan6MStars           string
@@ -104,7 +107,7 @@ func NewApp(ctx context.Context) (*App, error) {
 	} else {
 		log.Printf("[TRANSLATION] disabled reason=GOOGLE_CLOUD_PROJECT_missing")
 	}
-	plans := subscription.NewCatalogWithPayments(cfg.Plan1MUSDC, cfg.Plan3MUSDC, cfg.Plan6MUSDC, cfg.Plan1MTON, cfg.Plan3MTON, cfg.Plan6MTON, cfg.Plan1MStars, cfg.Plan3MStars, cfg.Plan6MStars)
+	plans := subscription.NewCatalogWithAllPayments(cfg.Plan1MUSDC, cfg.Plan3MUSDC, cfg.Plan6MUSDC, cfg.Plan1MTON, cfg.Plan3MTON, cfg.Plan6MTON, cfg.Plan1MUSDT, cfg.Plan3MUSDT, cfg.Plan6MUSDT, cfg.Plan1MStars, cfg.Plan3MStars, cfg.Plan6MStars)
 	app.plans = plans
 	binance := payment.NewBinanceClient(cfg.BinanceAPIKey, cfg.BinanceAPISecret, cfg.DebugLog)
 	app.flow = payment.NewFlowService(database, binance, app.payment, plans)
@@ -286,6 +289,15 @@ func loadRuntimeSettings(ctx context.Context, database *db.DB, cfg *Config) erro
 		return err
 	}
 	if cfg.Plan6MTON, err = database.Setting(ctx, "plan_6m_ton", ""); err != nil {
+		return err
+	}
+	if cfg.Plan1MUSDT, err = database.Setting(ctx, "plan_1m_usdt", ""); err != nil {
+		return err
+	}
+	if cfg.Plan3MUSDT, err = database.Setting(ctx, "plan_3m_usdt", ""); err != nil {
+		return err
+	}
+	if cfg.Plan6MUSDT, err = database.Setting(ctx, "plan_6m_usdt", ""); err != nil {
 		return err
 	}
 	if cfg.Plan1MStars, err = database.Setting(ctx, "plan_1m_stars", ""); err != nil {
@@ -557,6 +569,18 @@ func (a *App) setSubscriptionOption(ctx context.Context, key, value string) erro
 	case "plan_6m_ton":
 		a.cfg.Plan6MTON = value
 		a.plans.SetTONAmount("6m", value)
+		return nil
+	case "plan_1m_usdt":
+		a.cfg.Plan1MUSDT = value
+		a.plans.SetUSDTAmount("1m", value)
+		return nil
+	case "plan_3m_usdt":
+		a.cfg.Plan3MUSDT = value
+		a.plans.SetUSDTAmount("3m", value)
+		return nil
+	case "plan_6m_usdt":
+		a.cfg.Plan6MUSDT = value
+		a.plans.SetUSDTAmount("6m", value)
 		return nil
 	case "gift_store_link":
 		a.cfg.GiftStoreLink = value

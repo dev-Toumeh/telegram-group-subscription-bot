@@ -83,6 +83,7 @@ func TestLoadRuntimeSettingsUsesOnlyDatabaseValues(t *testing.T) {
 
 	cfg := Config{
 		Plan1MUSDC:       "legacy-env-value",
+		Plan1MUSDT:       "legacy-env-value",
 		PromoVideoFileID: "legacy-env-value",
 		PlanGiftStoreLinks: map[string]string{
 			"1m": "legacy-env-value",
@@ -94,12 +95,15 @@ func TestLoadRuntimeSettingsUsesOnlyDatabaseValues(t *testing.T) {
 	if err := loadRuntimeSettings(ctx, database, &cfg); err != nil {
 		t.Fatalf("load empty runtime settings: %v", err)
 	}
-	if cfg.Plan1MUSDC != "" || cfg.PromoVideoFileID != "" || cfg.PlanGiftStoreLinks["1m"] != "" || cfg.PlanPurchaseVideos["1m"] != "" {
+	if cfg.Plan1MUSDC != "" || cfg.Plan1MUSDT != "" || cfg.PromoVideoFileID != "" || cfg.PlanGiftStoreLinks["1m"] != "" || cfg.PlanPurchaseVideos["1m"] != "" {
 		t.Fatalf("missing database settings retained legacy fallbacks: %#v", cfg)
 	}
 
 	if err := database.SetSetting(ctx, "plan_1m_usdc", "25"); err != nil {
 		t.Fatalf("set plan price: %v", err)
+	}
+	if err := database.SetSetting(ctx, "plan_1m_usdt", "25"); err != nil {
+		t.Fatal(err)
 	}
 	if err := database.SetSetting(ctx, "promotional_video", "database-video-id"); err != nil {
 		t.Fatalf("set promotional video: %v", err)
@@ -109,6 +113,9 @@ func TestLoadRuntimeSettingsUsesOnlyDatabaseValues(t *testing.T) {
 	}
 	if cfg.Plan1MUSDC != "25" {
 		t.Errorf("plan price = %q, want database value", cfg.Plan1MUSDC)
+	}
+	if cfg.Plan1MUSDT != "25" {
+		t.Errorf("plan USDT price = %q, want database value", cfg.Plan1MUSDT)
 	}
 	if cfg.PromoVideoFileID != "database-video-id" {
 		t.Errorf("promotional video = %q, want database value", cfg.PromoVideoFileID)
