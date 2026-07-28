@@ -22,6 +22,7 @@ import (
 type config struct {
 	Token        string
 	ChannelID    string
+	OwnerID      int64
 	TemplatePath string
 	SessionsDir  string
 	SessionTTL   time.Duration
@@ -67,6 +68,7 @@ func NewApp(ctx context.Context) (*App, error) {
 	app.bot, err = tgbot.New(cfg.Token,
 		tgbot.WithAllowedUpdates(tgbot.AllowedUpdates{"message", "callback_query"}),
 		tgbot.WithDefaultHandler(app.handleUpdate),
+		tgbot.WithCallbackQueryDataHandler("superadmin:", tgbot.MatchTypePrefix, app.handleSuperadminCallback),
 		tgbot.WithCallbackQueryDataHandler("demo:", tgbot.MatchTypePrefix, app.handleCallback),
 		tgbot.WithCallbackQueryDataHandler("plan:", tgbot.MatchTypePrefix, app.handleCallback),
 		tgbot.WithCallbackQueryDataHandler("admin:", tgbot.MatchTypePrefix, app.handleCallback),
@@ -88,6 +90,9 @@ func (a *App) Run(ctx context.Context) error {
 
 func (a *App) handleUpdate(ctx context.Context, _ *tgbot.Bot, update *models.Update) {
 	if update.Message == nil || update.Message.From == nil {
+		return
+	}
+	if a.handleSuperadminMessage(ctx, update) {
 		return
 	}
 	s, err := a.sessions.forUser(ctx, update.Message.From.ID)
@@ -250,6 +255,9 @@ func (m *manager) forUser(ctx context.Context, userID int64) (*session, error) {
 	}
 	now := time.Now().UTC()
 	path := filepath.Join(m.cfg.SessionsDir, fmt.Sprintf("session-%d-%d.db", userID, now.UnixNano()))
+	if err := checkpointTemplate(ctx, m.cfg.TemplatePath); err != nil {
+		return nil, err
+	}
 	data, err := os.ReadFile(m.cfg.TemplatePath)
 	if err != nil {
 		return nil, err
@@ -310,12 +318,16 @@ func ensureTemplate(ctx context.Context, path string) error {
 }
 
 func loadConfig() (config, error) {
+	ownerID, err := strconv.ParseInt(strings.TrimSpace(os.Getenv("OWNER_ID")), 10, 64)
+	if err != nil || ownerID <= 0 {
+		return config{}, fmt.Errorf("OWNER_ID must be a positive Telegram user ID")
+	}
 	ttl, err := time.ParseDuration(strings.TrimSpace(os.Getenv("DEMO_SESSION_TTL")))
 	if err != nil || ttl <= 0 {
 		return config{}, fmt.Errorf("DEMO_SESSION_TTL must be a positive duration")
 	}
 	cfg := config{
-		Token: os.Getenv("BOT_TOKEN"), ChannelID: os.Getenv("DEMO_PRIVATE_CHANNEL_ID"),
+		Token: os.Getenv("BOT_TOKEN"), ChannelID: os.Getenv("DEMO_PRIVATE_CHANNEL_ID"), OwnerID: ownerID,
 		TemplatePath: os.Getenv("DEMO_TEMPLATE_DB_PATH"), SessionsDir: os.Getenv("DEMO_SESSIONS_DIR"), SessionTTL: ttl,
 		Plans: map[string]string{"1m": defaultValue(os.Getenv("DEMO_PLAN_1M"), "10"), "3m": defaultValue(os.Getenv("DEMO_PLAN_3M"), "20"), "6m": defaultValue(os.Getenv("DEMO_PLAN_6M"), "30")},
 	}
@@ -323,6 +335,15 @@ func loadConfig() (config, error) {
 		return config{}, fmt.Errorf("BOT_TOKEN, DEMO_PRIVATE_CHANNEL_ID, DEMO_TEMPLATE_DB_PATH and DEMO_SESSIONS_DIR are required")
 	}
 	return cfg, nil
+}
+
+func checkpointTemplate(ctx context.Context, path string) error {
+	database, err := db.Open(path)
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+	return database.Checkpoint(ctx)
 }
 
 func defaultValue(value, fallback string) string {

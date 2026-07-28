@@ -129,6 +129,11 @@ func (db *DB) Close() error {
 	return db.sql.Close()
 }
 
+func (db *DB) Checkpoint(ctx context.Context) error {
+	_, err := db.sql.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`)
+	return err
+}
+
 func (db *DB) configure() error {
 	statements := []string{
 		`PRAGMA busy_timeout = 5000;`,
@@ -798,6 +803,13 @@ func (db *DB) Setting(ctx context.Context, key, fallback string) (string, error)
 
 func (db *DB) LocalizedSetting(ctx context.Context, key, lang, fallback string) (string, error) {
 	value, err := db.Setting(ctx, key+":"+strings.ToLower(strings.TrimSpace(lang)), "")
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(value) != "" {
+		return value, nil
+	}
+	value, err = db.Setting(ctx, key+":en", "")
 	if err != nil {
 		return "", err
 	}

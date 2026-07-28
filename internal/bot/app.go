@@ -25,37 +25,39 @@ import (
 )
 
 type Config struct {
-	Token               string
-	PrivateChannelID    string
-	OwnerID             int64
-	DefaultLanguage     string
-	DatabasePath        string
-	BinanceAPIKey       string
-	BinanceAPISecret    string
-	Plan1MUSDC          string
-	Plan3MUSDC          string
-	Plan6MUSDC          string
-	Plan1MTON           string
-	Plan3MTON           string
-	Plan6MTON           string
-	Plan1MStars         string
-	Plan3MStars         string
-	Plan6MStars         string
-	TONReceiveAddress   string
-	TONAPIKey           string
-	TONAPIBaseURL       string
-	GiftStoreLink       string
-	PlanGiftStoreLinks  map[string]string
-	PlanPurchaseVideos  map[string]string
-	PromoVideoFileID    string
-	PurchaseVideoFileID string
-	VerificationImageID string
-	GiftCodeImageID     string
-	GoogleCloudProject  string
-	DebugLog            bool
-	DevEnableTON        bool
-	DemoMode            bool
-	DemoExpiresAt       time.Time
+	Token                   string
+	PrivateChannelID        string
+	OwnerID                 int64
+	DefaultLanguage         string
+	DatabasePath            string
+	BinanceAPIKey           string
+	BinanceAPISecret        string
+	Plan1MUSDC              string
+	Plan3MUSDC              string
+	Plan6MUSDC              string
+	Plan1MTON               string
+	Plan3MTON               string
+	Plan6MTON               string
+	Plan1MStars             string
+	Plan3MStars             string
+	Plan6MStars             string
+	TONReceiveAddress       string
+	TONAPIKey               string
+	TONAPIBaseURL           string
+	GiftStoreLink           string
+	PlanGiftStoreLinks      map[string]string
+	PlanPurchaseVideos      map[string]string
+	PromoVideoFileID        string
+	PurchaseVideoFileID     string
+	LocalizedPromoVideos    map[string]string
+	LocalizedPurchaseVideos map[string]string
+	VerificationImageID     string
+	GiftCodeImageID         string
+	GoogleCloudProject      string
+	DebugLog                bool
+	DevEnableTON            bool
+	DemoMode                bool
+	DemoExpiresAt           time.Time
 }
 
 type DemoRuntimeOptions struct {
@@ -170,6 +172,7 @@ func NewDemoRuntime(ctx context.Context, options DemoRuntimeOptions) (*App, erro
 		Plan1MStars: options.Plan1M, Plan3MStars: options.Plan3M, Plan6MStars: options.Plan6M,
 		GoogleCloudProject: os.Getenv("GOOGLE_CLOUD_PROJECT"),
 		DemoMode:           true, DemoExpiresAt: options.SessionExpires, PlanGiftStoreLinks: map[string]string{}, PlanPurchaseVideos: map[string]string{},
+		LocalizedPromoVideos: map[string]string{}, LocalizedPurchaseVideos: map[string]string{},
 	}
 	database, err := db.Open(cfg.DatabasePath)
 	if err != nil {
@@ -372,13 +375,15 @@ func loadConfig() (Config, error) {
 			"3m": os.Getenv("PLAN_3M_PURCHASE_VIDEO_FILE_ID"),
 			"6m": os.Getenv("PLAN_6M_PURCHASE_VIDEO_FILE_ID"),
 		},
-		PromoVideoFileID:    os.Getenv("PROMO_VIDEO_FILE_ID"),
-		PurchaseVideoFileID: os.Getenv("PURCHASE_VIDEO_FILE_ID"),
-		VerificationImageID: os.Getenv("VERIFICATION_CODE_IMAGE_FILE_ID"),
-		GiftCodeImageID:     os.Getenv("GIFT_CODE_IMAGE_FILE_ID"),
-		GoogleCloudProject:  os.Getenv("GOOGLE_CLOUD_PROJECT"),
-		DebugLog:            parseBool(os.Getenv("DEBUG_LOG")),
-		DevEnableTON:        parseBool(os.Getenv("DEV_ENABLE_TON")),
+		LocalizedPromoVideos:    map[string]string{},
+		LocalizedPurchaseVideos: map[string]string{},
+		PromoVideoFileID:        os.Getenv("PROMO_VIDEO_FILE_ID"),
+		PurchaseVideoFileID:     os.Getenv("PURCHASE_VIDEO_FILE_ID"),
+		VerificationImageID:     os.Getenv("VERIFICATION_CODE_IMAGE_FILE_ID"),
+		GiftCodeImageID:         os.Getenv("GIFT_CODE_IMAGE_FILE_ID"),
+		GoogleCloudProject:      os.Getenv("GOOGLE_CLOUD_PROJECT"),
+		DebugLog:                parseBool(os.Getenv("DEBUG_LOG")),
+		DevEnableTON:            parseBool(os.Getenv("DEV_ENABLE_TON")),
 	}
 
 	if cfg.Token == "" {
@@ -435,6 +440,14 @@ func loadRuntimeSettings(ctx context.Context, database *db.DB, cfg *Config) erro
 	}
 	if cfg.PurchaseVideoFileID, err = database.Setting(ctx, "purchase_video", cfg.PurchaseVideoFileID); err != nil {
 		return err
+	}
+	for _, lang := range text.SupportedLanguageCodes() {
+		if cfg.LocalizedPromoVideos[lang], err = database.Setting(ctx, "promotional_video:"+lang, ""); err != nil {
+			return err
+		}
+		if cfg.LocalizedPurchaseVideos[lang], err = database.Setting(ctx, "purchase_video:"+lang, ""); err != nil {
+			return err
+		}
 	}
 	if cfg.VerificationImageID, err = database.Setting(ctx, "verification_code_image", cfg.VerificationImageID); err != nil {
 		return err
@@ -614,9 +627,27 @@ func (a *App) setMediaSetting(ctx context.Context, key, fileID string) error {
 	switch key {
 	case "promotional_video":
 		a.cfg.PromoVideoFileID = fileID
+		if a.cfg.LocalizedPromoVideos == nil {
+			a.cfg.LocalizedPromoVideos = map[string]string{}
+		}
+		for _, lang := range text.SupportedLanguageCodes() {
+			if err := a.db.SetSetting(ctx, "promotional_video:"+lang, fileID); err != nil {
+				return err
+			}
+			a.cfg.LocalizedPromoVideos[lang] = fileID
+		}
 		return nil
 	case "purchase_video":
 		a.cfg.PurchaseVideoFileID = fileID
+		if a.cfg.LocalizedPurchaseVideos == nil {
+			a.cfg.LocalizedPurchaseVideos = map[string]string{}
+		}
+		for _, lang := range text.SupportedLanguageCodes() {
+			if err := a.db.SetSetting(ctx, "purchase_video:"+lang, fileID); err != nil {
+				return err
+			}
+			a.cfg.LocalizedPurchaseVideos[lang] = fileID
+		}
 		return nil
 	case "plan_1m_purchase_video":
 		a.cfg.PlanPurchaseVideos["1m"] = fileID

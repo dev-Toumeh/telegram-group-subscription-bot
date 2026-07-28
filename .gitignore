@@ -1,8 +1,12 @@
 .env
+.env.*
 !devtools/.env.example
 *.log
 data/
 tmp/
 *.db
+*.db-shm
+*.db-wal
+app/bot-demo
 devtools/internal/
 devtools/local/

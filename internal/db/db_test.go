@@ -164,7 +164,7 @@ func TestLocalizedSettingUsesRequestedLanguageAndLegacyFallback(t *testing.T) {
 		t.Fatalf("German localized setting = %q, err=%v", got, err)
 	}
 	got, err = database.LocalizedSetting(ctx, "description", "fr", "fallback")
-	if err != nil || got != "source" {
+	if err != nil || got != "English" {
 		t.Fatalf("missing locale fallback = %q, err=%v", got, err)
 	}
 }
