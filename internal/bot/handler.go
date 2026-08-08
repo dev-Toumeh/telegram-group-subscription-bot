@@ -1594,9 +1594,9 @@ func (a *App) landingPageDescriptionPromptText(ctx context.Context, lang string)
 }
 
 func (a *App) landingPageDescription(ctx context.Context, lang string) string {
-	value, err := a.db.LocalizedSetting(ctx, "landing_page_description", lang, text.Message(lang, text.MessagePromoDescription))
-	if err != nil || strings.TrimSpace(value) == "" {
-		return text.Message(lang, text.MessagePromoDescription)
+	value, err := a.db.LocalizedSetting(ctx, "landing_page_description", lang, "")
+	if err != nil {
+		return ""
 	}
 	return strings.TrimSpace(value)
 }

@@ -5,6 +5,7 @@ go 1.22.1
 require (
 	cloud.google.com/go/translate v1.12.0
 	github.com/go-telegram/bot v1.13.0
+	github.com/joho/godotenv v1.5.1
 	modernc.org/sqlite v1.34.2
 )
 

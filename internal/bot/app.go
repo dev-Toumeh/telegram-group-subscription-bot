@@ -360,11 +360,11 @@ func parseBool(raw string) bool {
 }
 
 func configureLogging(debugEnabled bool) {
-	if err := os.MkdirAll("data", 0755); err != nil {
+	if err := os.MkdirAll("logs", 0755); err != nil {
 		log.Printf("[APP] log directory error=%v", err)
 		return
 	}
-	importantLog, err := os.OpenFile("data/bot.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+	importantLog, err := os.OpenFile("logs/important.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
 	if err != nil {
 		log.Printf("[APP] important log file error=%v", err)
 		return
@@ -375,7 +375,7 @@ func configureLogging(debugEnabled bool) {
 		&importantLogWriter{out: importantLog},
 	}
 	if debugEnabled {
-		debugLog, err := os.OpenFile("data/debug.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+		debugLog, err := os.OpenFile("logs/debug.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
 		if err != nil {
 			log.Printf("[APP] debug log file error=%v", err)
 		} else {
@@ -384,9 +384,9 @@ func configureLogging(debugEnabled bool) {
 	}
 	log.SetOutput(io.MultiWriter(outputs...))
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
-	log.Printf("[APP] important file logging enabled path=data/bot.log")
+	log.Printf("[APP] important file logging enabled path=logs/important.log")
 	if debugEnabled {
-		log.Printf("[APP] debug file logging enabled path=data/debug.log")
+		log.Printf("[APP] debug file logging enabled path=logs/debug.log")
 	}
 }
 

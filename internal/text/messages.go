@@ -4,7 +4,6 @@ const menuDivider = "\n---------------------------------------------------------
 
 const (
 	MessageWelcome                       Key = "message_welcome"
-	MessagePromoDescription              Key = "message_promo_description"
 	MessageLandingPageTitle              Key = "message_landing_page_title"
 	MessageLandingPageDescriptionPrompt  Key = "message_landing_page_description_prompt"
 	MessageCurrentLandingPageDescription Key = "message_current_landing_page_description"
@@ -109,13 +108,6 @@ var messages = map[Key]map[Lang]string{
 		EN: "Welcome" + menuDivider + "Choose the subscription plan that fits you.",
 		ES: "Bienvenido" + menuDivider + "Elige el plan de suscripción adecuado.",
 		FR: "Bienvenue" + menuDivider + "Choisissez l'abonnement qui vous convient.",
-	},
-	MessagePromoDescription: {
-		AR: "احصل على وصول كامل إلى أرشيف ضخم يضم مئات الصور والفيديوهات الحصرية والنادرة لأقدام مشاهير العرب، بحر من المحتوى المميز والحصري، لقطات وصور يصعب العثور عليها في أي مكان آخر.",
-		DE: "Dieses Werbevideo gibt einen kurzen Überblick über den Dienst.",
-		EN: "This promotional video gives a quick overview of the service.",
-		ES: "Este vídeo promocional ofrece un resumen rápido del servicio.",
-		FR: "Cette vidéo promotionnelle présente rapidement le service.",
 	},
 	MessageLandingPageTitle: {
 		AR: "صفحة البداية" + menuDivider + "اختر ما تريد تحديثه.",

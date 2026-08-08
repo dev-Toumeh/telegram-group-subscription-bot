@@ -1,6 +1,5 @@
 root = "."
 tmp_dir = "devtools/tmp"
-env_files = [".env"]
 
 [build]
 cmd = "go build -o ./devtools/tmp/bot ./cmd/bot"

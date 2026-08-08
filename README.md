@@ -7,35 +7,20 @@ Telegram bot for managing paid group subscriptions, payment verification, invite
 ### Software
 
 - Go 1.22.1 or newer
-- Git
-- Air for development
-
-Check the installed Go version:
-
 ```bash
 go version
 ```
-
-Install Air:
-
+- Git
+- Air for development
 ```bash
 go install github.com/air-verse/air@latest
 ```
-
-Check the Air installation:
-
-```bash
-air -v
-```
-
-### Telegram
+### Telegram Bot
 
 The application requires:
-
 - A Telegram bot token from BotFather
 - The Telegram user ID of the bot owner
 - The private channel ID
-- The bot added as an administrator of the private channel
 
 ### Google Cloud Translation
 
@@ -48,86 +33,75 @@ The application requires:
 - A service account with translation access
 - A downloaded service-account JSON credential file
 
-### Environment configuration
 
-The `.env` file contains application and external-service configuration:
-
-```env
-# Telegram
-BOT_TOKEN=
-OWNER_ID=
-PRIVATE_CHANNEL_ID=
-
-# Application
-DATABASE_PATH=./data/bot.db
-DEFAULT_LANGUAGE=en
-DEBUG_LOG=false
-
-# Binance API
-BINANCE_API_KEY=
-BINANCE_API_SECRET=
-
-# Google Cloud Translation
-GOOGLE_CLOUD_PROJECT=
-GOOGLE_APPLICATION_CREDENTIALS=
-```
-
-`GOOGLE_APPLICATION_CREDENTIALS` must contain the absolute path to the Google service-account JSON file.
-
-
-## Development
-
-Development uses the files under `devtools`:
+## Workspace layout
+The source worktrees and runtime files are kept separate:
 
 ```text
-devtools/
-├── .air.toml
-├── .env
-├── .env.example
-├── data/
-└── tmp/
+ telegram-bot-suite/   
+   ├── bot-management-platform
+   └── bots/  
+        ├── group-subscription-bot/
+        │   ├── sources/
+        │   │   ├── main/       # Production source on the main branch
+        │   │   └── demo/       # Demo source on the demo branch
+        │   ├── demo/           # Compiled demo runtime
+        │   ├── instances/      # Deployed development/customer instances
+        │   └── releases/       # Immutable production release binaries
+        │       ├── v-1.0.0/
+        │       ├── v-1.0.1/
+        │       └── latest -> v-1.0.1
+        ├── bot-2/
+        ├── bot-3/
+        ├── ....
 ```
 
-Download the Go dependencies from the repository root:
+### Build a release
+
+Run the release script from the source worktree:
 
 ```bash
-go mod download
+./scripts/build-releases.sh
 ```
 
+### Environment configuration
+Use [`env.example`](env.example) as the template and place it in the root directory.
 Create the development environment file:
 
 ```bash
-cp devtools/.env.example devtools/.env
+cp env.example .env
 ```
 
-Add the development configuration to `devtools/.env`, then enter the development directory:
+## Development
+Development uses the root `.env` and the Air configuration under `devtools`:
+
+```text
+sources/main/
+├── .env
+├── env.example
+└── devtools/
+    ├── .air.toml
+    └── tmp/
+```
+
+Add the development configuration to the root `.env`, then start Air from
 
 ```bash
-cd devtools
+air -c ./devtools/.air.toml
 ```
 
-Start the application with Air:
-
-```bash
-air
-```
-
-Air reads `devtools/.air.toml`, loads `devtools/.env`, watches the Go source files, recompiles the application, and restarts it after source changes. The temporary development executable is stored under `devtools/tmp`.
+Air reads `devtools/.air.toml`, watches the Go source files, recompiles the
+application, and restarts it after source changes. The application loads the
+root `.env` using `godotenv`. The temporary development executable is stored
+under `devtools/tmp`.
 
 ### Development without Air
 
-The application can also be run directly with Go. From the `devtools` directory, load the development environment and start the application:
+The application can also be run directly from `sources/main`:
 
 ```bash
-set -a
-source .env
-set +a
-go run ../cmd/bot
+go run ./cmd/bot
 ```
-
-Running from `devtools` keeps the relative database and log paths under `devtools/data`.
-
-Without Air, stop the application with `Ctrl+C` and run the command again after changing the source code.
 
 Run the tests from the repository root:
 
@@ -137,7 +111,34 @@ go test ./...
 
 ## Production
 
-### Compile the application
+### Compile the application using the build-releases.sh:
+
+Run the script from `sources/main`:
+
+```bash
+./scripts/build-releases.sh
+```
+
+The script detects the `main` branch, displays the default `releases/` path,
+and allows another path to be entered. The first build creates `v-1.0.0`.
+For later builds, choose `update` to increment the patch version or `upgrade`
+to increment the minor version.
+
+Before creating a release, the script runs the complete test suite. A
+successful build produces:
+
+```text
+releases/
+├── v-1.0.0/
+│   ├── group-subscription-bot
+│   └── RELEASE
+└── latest -> v-1.0.0
+```
+
+The `latest` symbolic link is changed only after a successful build. Runtime
+files such as `.env`, databases, and logs are not copied into a release.
+
+### Compile the application manually
 
 Run the tests from the repository root:
 
@@ -148,45 +149,29 @@ go test ./...
 Compile the production executable:
 
 ```bash
-CGO_ENABLED=0 go build \
-  -trimpath \
-  -ldflags="-s -w" \
-  -o group-subscription-bot \
-  ./cmd/bot
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o app ./cmd/bot
 ```
 
 This creates the executable:
 
 ```text
-group-subscription-bot
+app
 ```
 
 ### Production directory
-
-The production directory must contain:
+try to follow the directory structure in the Workspace layout
+the directory /data and the database.db will be created if they don't exist
 
 ```text
 group-subscription-bot/
-├── group-subscription-bot
+├── app
 ├── .env
-└── data/
-    └── bot.db
-```
-
-Place the compiled executable and production `.env` in this directory. Place the populated SQLite database at the location configured by `DATABASE_PATH`.
-
-The executable, `.env`, and SQLite database are separate files. Compiling the application does not include the configuration or database inside the executable.
-
-### Run the compiled application manually
-
-Enter the production directory, load `.env`, and start the executable:
-
-```bash
-cd <production-directory>
-set -a
-source .env
-set +a
-./group-subscription-bot
+├── data/
+│   └── database.db
+└── logs/
+    ├── bot.log
+    ├── important.log
+    └── debug.log
 ```
 
 ### Run with systemd
