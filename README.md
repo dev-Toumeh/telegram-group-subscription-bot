@@ -2,6 +2,44 @@
 
 Telegram bot for managing paid group subscriptions, payment verification, invite links, translations, and administrative settings.
 
+## Workspace layout
+
+The source worktrees and runtime files are kept separate:
+
+```text
+group-subscription-bot/
+├── sources/
+│   ├── main/       # Production source on the main branch
+│   └── demo/       # Demo source on the demo branch
+├── demo/           # Compiled demo runtime
+├── instances/      # Deployed development/customer instances
+└── releases/       # Immutable production release binaries
+    ├── v-1.0.0/
+    ├── v-1.0.1/
+    └── latest -> v-1.0.1
+```
+
+Run source commands from the appropriate directory under `sources`. The
+top-level `demo`, `instances`, and `releases` directories are runtime storage
+and must not contain Git worktrees. The build-release script creates each
+versioned release and updates the `latest` symbolic link after a successful
+build.
+
+### Build a release
+
+Run the release script from the source worktree:
+
+```bash
+./scripts/build-releases.sh
+```
+
+The script detects the current branch. The `main` branch builds `./cmd/bot`
+under `releases/`; the `demo` branch builds `./cmd/demo` under `demo/`. An
+`update` increments the patch version, while an `upgrade` increments the minor
+version. The displayed default path is calculated from the checkout location,
+not hardcoded. A standalone clone uses the ignored `.runtime/` directory unless
+another path is entered.
+
 ## Requirements
 
 ### Software
