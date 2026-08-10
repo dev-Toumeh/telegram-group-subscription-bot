@@ -73,6 +73,18 @@ func TestLoadConfigIgnoresDatabaseManagedEnvironment(t *testing.T) {
 	}
 }
 
+func TestResolveUserLanguageUsesEnglishFallback(t *testing.T) {
+	if got := resolveUserLanguage("de-DE"); got != "de" {
+		t.Fatalf("supported Telegram language = %q, want de", got)
+	}
+	if got := resolveUserLanguage("it-IT"); got != "en" {
+		t.Fatalf("unsupported Telegram language fallback = %q, want en", got)
+	}
+	if got := resolveUserLanguage(""); got != "en" {
+		t.Fatalf("missing Telegram language fallback = %q, want en", got)
+	}
+}
+
 func TestLoadRuntimeSettingsUsesOnlyDatabaseValues(t *testing.T) {
 	ctx := context.Background()
 	database, err := db.Open(filepath.Join(t.TempDir(), "bot.db"))

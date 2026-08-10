@@ -26,7 +26,6 @@ type Config struct {
 	Token                 string
 	PrivateChannelID      string
 	OwnerID               int64
-	DefaultLanguage       string
 	DatabasePath          string
 	BinanceAPIKey         string
 	BinanceAPISecret      string
@@ -56,6 +55,8 @@ type Config struct {
 	GoogleCloudProject    string
 	DebugLog              bool
 }
+
+const defaultLanguage = "en"
 
 type App struct {
 	cfg             Config
@@ -251,7 +252,6 @@ func loadConfig() (Config, error) {
 		Token:                 os.Getenv("BOT_TOKEN"),
 		PrivateChannelID:      os.Getenv("PRIVATE_CHANNEL_ID"),
 		OwnerID:               ownerID,
-		DefaultLanguage:       strings.ToLower(defaultString(os.Getenv("DEFAULT_LANGUAGE"), "ar")),
 		DatabasePath:          defaultString(os.Getenv("DATABASE_PATH"), "./data/bot.db"),
 		BinanceAPIKey:         os.Getenv("BINANCE_API_KEY"),
 		BinanceAPISecret:      os.Getenv("BINANCE_API_SECRET"),
@@ -432,9 +432,9 @@ func (a *App) langFor(ctx context.Context, user *models.User) string {
 		} else if text.IsSupported(stored) {
 			return strings.ToLower(strings.TrimSpace(stored))
 		}
-		return text.ResolveTelegramLanguage(user.LanguageCode, a.cfg.DefaultLanguage)
+		return resolveUserLanguage(user.LanguageCode)
 	}
-	return text.ResolveTelegramLanguage("", a.cfg.DefaultLanguage)
+	return resolveUserLanguage("")
 }
 
 func (a *App) langForUserID(ctx context.Context, userID int64) string {
@@ -444,7 +444,11 @@ func (a *App) langForUserID(ctx context.Context, userID int64) string {
 	} else if text.IsSupported(stored) {
 		return strings.ToLower(strings.TrimSpace(stored))
 	}
-	return text.ResolveTelegramLanguage("", a.cfg.DefaultLanguage)
+	return resolveUserLanguage("")
+}
+
+func resolveUserLanguage(telegramLanguage string) string {
+	return text.ResolveTelegramLanguage(telegramLanguage, defaultLanguage)
 }
 
 func (a *App) isAdmin(user *models.User) bool {
