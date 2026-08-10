@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -76,7 +78,7 @@ func NewApp(ctx context.Context) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	configureLogging(cfg.DebugLog)
+	configureLogging(cfg.DebugLog, cfg.Token)
 
 	database, err := db.Open(cfg.DatabasePath)
 	if err != nil {
@@ -118,6 +120,7 @@ func NewApp(ctx context.Context) (*App, error) {
 	}
 
 	opts := []tgbot.Option{
+		tgbot.WithHTTPClient(telegramPollTimeout, newTelegramHTTPClient()),
 		tgbot.WithAllowedUpdates(tgbot.AllowedUpdates{"message", "callback_query", "pre_checkout_query", "my_chat_member", "chat_member", "chat_join_request"}),
 		tgbot.WithDefaultHandler(app.handleMessage),
 		tgbot.WithCallbackQueryDataHandler("plan:", tgbot.MatchTypePrefix, app.handlePlan),
@@ -130,11 +133,11 @@ func NewApp(ctx context.Context) (*App, error) {
 			tgbot.WithDebug(),
 			tgbot.WithDebugHandler(func(format string, args ...any) {
 				message := fmt.Sprintf(format, args...)
-				message = strings.ReplaceAll(message, cfg.Token, "<BOT_TOKEN>")
+				message = redactSecret(message, cfg.Token, "<BOT_TOKEN>")
 				log.Printf("[TELEGRAM_RAW] %s", message)
 			}),
 			tgbot.WithErrorsHandler(func(err error) {
-				log.Printf("[TELEGRAM_ERROR] %v", err)
+				log.Printf("[TELEGRAM_ERROR] %s", redactSecret(err.Error(), cfg.Token, "<BOT_TOKEN>"))
 			}),
 		)
 	}
@@ -359,7 +362,48 @@ func parseBool(raw string) bool {
 	}
 }
 
-func configureLogging(debugEnabled bool) {
+const telegramPollTimeout = time.Minute
+
+func newTelegramHTTPClient() *http.Client {
+	// The production network advertises IPv6 routes and DNS servers that can
+	// disappear while IPv4 remains healthy. Keep Telegram polling on IPv4 so a
+	// broken IPv6 route cannot make the running service appear frozen.
+	dnsDialer := &net.Dialer{Timeout: 5 * time.Second}
+	resolver := &net.Resolver{
+		PreferGo: true,
+		Dial: func(ctx context.Context, network, address string) (net.Conn, error) {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return nil, err
+			}
+			if net.ParseIP(host).To4() == nil {
+				return nil, fmt.Errorf("IPv6 DNS server is disabled for Telegram: %s", host)
+			}
+			dnsNetwork := "udp4"
+			if strings.HasPrefix(network, "tcp") {
+				dnsNetwork = "tcp4"
+			}
+			return dnsDialer.DialContext(ctx, dnsNetwork, address)
+		},
+	}
+	dialer := &net.Dialer{
+		Timeout:   10 * time.Second,
+		KeepAlive: 30 * time.Second,
+		Resolver:  resolver,
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = func(ctx context.Context, _ string, address string) (net.Conn, error) {
+		return dialer.DialContext(ctx, "tcp4", address)
+	}
+	transport.ResponseHeaderTimeout = telegramPollTimeout + 5*time.Second
+
+	return &http.Client{
+		Transport: transport,
+		Timeout:   telegramPollTimeout + 10*time.Second,
+	}
+}
+
+func configureLogging(debugEnabled bool, token string) {
 	if err := os.MkdirAll("logs", 0755); err != nil {
 		log.Printf("[APP] log directory error=%v", err)
 		return
@@ -382,12 +426,39 @@ func configureLogging(debugEnabled bool) {
 			outputs = append(outputs, debugLog)
 		}
 	}
-	log.SetOutput(io.MultiWriter(outputs...))
+	// Redact at the output boundary so library errors and future log calls are
+	// protected even when they do not pass through the Telegram debug handler.
+	log.SetOutput(&secretRedactingWriter{
+		out:         io.MultiWriter(outputs...),
+		secret:      token,
+		replacement: "<BOT_TOKEN>",
+	})
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
 	log.Printf("[APP] important file logging enabled path=logs/important.log")
 	if debugEnabled {
 		log.Printf("[APP] debug file logging enabled path=logs/debug.log")
 	}
+}
+
+type secretRedactingWriter struct {
+	out         io.Writer
+	secret      string
+	replacement string
+}
+
+func (w *secretRedactingWriter) Write(p []byte) (int, error) {
+	redacted := redactSecret(string(p), w.secret, w.replacement)
+	if _, err := io.WriteString(w.out, redacted); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+func redactSecret(value, secret, replacement string) string {
+	if secret == "" {
+		return value
+	}
+	return strings.ReplaceAll(value, secret, replacement)
 }
 
 type importantLogWriter struct {
