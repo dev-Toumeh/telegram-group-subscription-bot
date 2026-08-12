@@ -25,40 +25,47 @@ import (
 )
 
 type Config struct {
-	Token                 string
-	PrivateChannelID      string
-	OwnerID               int64
-	DatabasePath          string
-	BinanceAPIKey         string
-	BinanceAPISecret      string
-	BinanceGiftCurrencies string
-	Plan1MUSDC            string
-	Plan3MUSDC            string
-	Plan6MUSDC            string
-	Plan1MTON             string
-	Plan3MTON             string
-	Plan6MTON             string
-	Plan1MUSDT            string
-	Plan3MUSDT            string
-	Plan6MUSDT            string
-	Plan1MStars           string
-	Plan3MStars           string
-	Plan6MStars           string
-	TONReceiveAddress     string
-	TONAPIKey             string
-	TONAPIBaseURL         string
-	GiftStoreLink         string
-	PlanGiftStoreLinks    map[string]string
-	PlanPurchaseVideos    map[string]string
-	PromoVideoFileID      string
-	PurchaseVideoFileID   string
-	VerificationImageID   string
-	GiftCodeImageID       string
-	GoogleCloudProject    string
-	DebugLog              bool
+	Token                  string
+	PrivateChannelID       string
+	OwnerID                int64
+	DatabasePath           string
+	BinanceAPIKey          string
+	BinanceAPISecret       string
+	BinanceGiftCurrencies  string
+	Plan1MUSDC             string
+	Plan3MUSDC             string
+	Plan6MUSDC             string
+	Plan1MTON              string
+	Plan3MTON              string
+	Plan6MTON              string
+	Plan1MUSDT             string
+	Plan3MUSDT             string
+	Plan6MUSDT             string
+	Plan1MStars            string
+	Plan3MStars            string
+	Plan6MStars            string
+	TONReceiveAddress      string
+	TONAPIKey              string
+	TONAPIBaseURL          string
+	GiftStoreLink          string
+	PlanGiftStoreLinks     map[string]string
+	PlanPurchaseVideos     map[string]string
+	PromoVideoFileID       string
+	PurchaseVideoFileID    string
+	VerificationImageID    string
+	GiftCodeImageID        string
+	GoogleCloudProject     string
+	BotPlatformBaseURL     string
+	GiftCardCredentialsURL string
+	TelegramWalletURL      string
+	BotConfigAPIURL        string
+	BotConfigAPIToken      string
+	DebugLog               bool
 }
 
 const defaultLanguage = "en"
+
+const defaultBotPlatformBaseURL = "http://10.48.220.203:8080"
 
 type App struct {
 	cfg             Config
@@ -79,6 +86,7 @@ func NewApp(ctx context.Context) (*App, error) {
 		return nil, err
 	}
 	configureLogging(cfg.DebugLog, cfg.Token)
+	loadBotConfigAPI(ctx, &cfg)
 
 	database, err := db.Open(cfg.DatabasePath)
 	if err != nil {
@@ -265,6 +273,9 @@ func loadConfig() (Config, error) {
 		PlanGiftStoreLinks:    make(map[string]string),
 		PlanPurchaseVideos:    make(map[string]string),
 		GoogleCloudProject:    os.Getenv("GOOGLE_CLOUD_PROJECT"),
+		BotPlatformBaseURL:    defaultString(os.Getenv("BOT_PLATFORM_BASE_URL"), defaultString(os.Getenv("HTTP_PUBLIC_BASE_URL"), defaultBotPlatformBaseURL)),
+		BotConfigAPIURL:       os.Getenv("BOT_CONFIG_API_URL"),
+		BotConfigAPIToken:     os.Getenv("BOT_CONFIG_API_TOKEN"),
 		DebugLog:              parseBool(os.Getenv("DEBUG_LOG")),
 	}
 

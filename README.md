@@ -25,6 +25,8 @@ The application requires:
 ### Google Cloud Translation
 
 Google Cloud Translation is used to translate descriptions managed through the bot's administration interface.
+If it is not configured or a translation request fails, the bot still saves the
+description and uses the submitted text for every supported language.
 
 The application requires:
 
@@ -32,6 +34,18 @@ The application requires:
 - The Cloud Translation API enabled in that project
 - A service account with translation access
 - A downloaded service-account JSON credential file
+
+### Managed payment credentials
+
+Managed instances fetch assigned Gift Card and Telegram Wallet credentials from
+the platform's localhost configuration API using `BOT_CONFIG_API_URL` and
+`BOT_CONFIG_API_TOKEN`. Complete local payment credentials remain supported as
+a manual fallback when the API or an assignment is unavailable. A successful
+API credential takes precedence over its local equivalent.
+
+The API also supplies the public credential-management links. Set
+`BOT_PLATFORM_BASE_URL` as a fallback for those links when the API cannot be
+reached.
 
 
 ## Workspace layout

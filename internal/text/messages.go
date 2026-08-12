@@ -40,6 +40,8 @@ const (
 	MessageSendPlanStarsPrice            Key = "message_send_plan_stars_price"
 	MessageSendPlanGramPrice             Key = "message_send_plan_gram_price"
 	MessageSendPlanUSDTPrice             Key = "message_send_plan_usdt_price"
+	MessageGiftCardCredentialsRequired   Key = "message_gift_card_credentials_required"
+	MessageUSDTCredentialsRequired       Key = "message_usdt_credentials_required"
 	MessageSendGiftStoreLink             Key = "message_send_gift_store_link"
 	MessageGiftCardDescriptionPrompt     Key = "message_gift_card_description_prompt"
 	MessageCurrentGiftCardDescription    Key = "message_current_gift_card_description"
@@ -264,11 +266,11 @@ var messages = map[Key]map[Lang]string{
 		FR: "✅ Langue mise à jour.",
 	},
 	MessageDescriptionTranslated: {
-		AR: "✅ تم حفظ الوصف وترجمته إلى جميع اللغات المدعومة.",
-		DE: "✅ Beschreibung gespeichert und in alle unterstützten Sprachen übersetzt.",
-		EN: "✅ Description saved and translated into every supported language.",
-		ES: "✅ Descripción guardada y traducida a todos los idiomas compatibles.",
-		FR: "✅ Description enregistrée et traduite dans toutes les langues prises en charge.",
+		AR: "✅ تم حفظ الوصف لجميع اللغات المدعومة.",
+		DE: "✅ Beschreibung für alle unterstützten Sprachen gespeichert.",
+		EN: "✅ Description saved for every supported language.",
+		ES: "✅ Descripción guardada para todos los idiomas compatibles.",
+		FR: "✅ Description enregistrée pour toutes les langues prises en charge.",
 	},
 	MessageDescriptionTranslationFailed: {
 		AR: "تعذرت ترجمة الوصف الآن، لذلك لم يتم حفظ أي تغييرات. حاول مرة أخرى لاحقًا.",
@@ -356,6 +358,12 @@ var messages = map[Key]map[Lang]string{
 	},
 	MessageSendPlanUSDTPrice: {
 		AR: "أرسل سعر USDT الجديد لهذه الخطة. مثال: 25", DE: "Sende den neuen USDT-Preis für diesen Plan. Beispiel: 25", EN: "Send the new USDT price for this plan. Example: 25", ES: "Envía el nuevo precio USDT para este plan. Ejemplo: 25", FR: "Envoyez le nouveau prix USDT pour cet abonnement. Exemple : 25",
+	},
+	MessageGiftCardCredentialsRequired: {
+		AR: "⚠️ اضبط بيانات اعتماد بطاقة الهدايا أولاً، ثم حاول مرة أخرى.\n\n%s", DE: "⚠️ Richte zuerst die Geschenkkarten-Zugangsdaten ein und versuche es erneut.\n\n%s", EN: "⚠️ Set the Gift Card credentials first, then try again.\n\n%s", ES: "⚠️ Configura primero las credenciales de tarjetas regalo y vuelve a intentarlo.\n\n%s", FR: "⚠️ Configurez d'abord les identifiants de carte cadeau, puis réessayez.\n\n%s",
+	},
+	MessageUSDTCredentialsRequired: {
+		AR: "⚠️ اضبط بيانات اعتماد محفظة Telegram أولاً، ثم حاول مرة أخرى.\n\n%s", DE: "⚠️ Richte zuerst die Telegram-Wallet-Zugangsdaten ein und versuche es erneut.\n\n%s", EN: "⚠️ Set the Telegram Wallet credentials first, then try again.\n\n%s", ES: "⚠️ Configura primero las credenciales de Telegram Wallet y vuelve a intentarlo.\n\n%s", FR: "⚠️ Configurez d'abord les identifiants Telegram Wallet, puis réessayez.\n\n%s",
 	},
 	MessageSendGiftStoreLink: {
 		AR: "أرسل رابط المتجر الذي يمكن للمستخدم شراء بطاقة الهدية منه.",

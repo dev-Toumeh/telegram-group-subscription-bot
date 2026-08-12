@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"log"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -1414,6 +1415,11 @@ func (a *App) handleAdminCallback(ctx context.Context, b *tgbot.Bot, update *mod
 		a.replaceAdminText(ctx, chatID, messageID, a.planSubscriptionOptionsText(lang, slug), planSubscriptionOptionsKeyboard(lang, slug))
 	case strings.HasPrefix(data, "admin:subscription:price:"):
 		slug := strings.TrimPrefix(data, "admin:subscription:price:")
+		if !a.giftCardCredentialsConfigured() {
+			_ = a.clearAdminPending(ctx, user.ID)
+			a.sendPaymentCredentialsRequired(ctx, chatID, lang, text.MessageGiftCardCredentialsRequired, a.giftCardCredentialsURL())
+			break
+		}
 		_ = a.setPendingTextKey(ctx, user.ID, planPriceSettingKey(slug))
 		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPlanPrice), planOptionPromptKeyboard(lang, slug))
 	case strings.HasPrefix(data, "admin:subscription:stars_price:"):
@@ -1422,6 +1428,11 @@ func (a *App) handleAdminCallback(ctx context.Context, b *tgbot.Bot, update *mod
 		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPlanStarsPrice), planOptionPromptKeyboard(lang, slug))
 	case strings.HasPrefix(data, "admin:subscription:usdt_price:"):
 		slug := strings.TrimPrefix(data, "admin:subscription:usdt_price:")
+		if !a.usdtCredentialsConfigured() {
+			_ = a.clearAdminPending(ctx, user.ID)
+			a.sendPaymentCredentialsRequired(ctx, chatID, lang, text.MessageUSDTCredentialsRequired, a.telegramWalletURL())
+			break
+		}
 		_ = a.setPendingTextKey(ctx, user.ID, planSettingKey(slug, "usdt"))
 		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPlanUSDTPrice), planOptionPromptKeyboard(lang, slug))
 	case strings.HasPrefix(data, "admin:subscription:gram_price:"):
@@ -1510,6 +1521,42 @@ func (a *App) planSubscriptionOptionsText(lang, slug string) string {
 		configuredLabel(lang, a.planPurchaseVideo(slug) != ""),
 		emptyDash(a.planGiftStoreLink(slug)),
 	)
+}
+
+func (a *App) giftCardCredentialsConfigured() bool {
+	return localGiftCardCredentialsConfigured(a.cfg)
+}
+
+func (a *App) usdtCredentialsConfigured() bool {
+	return localUSDTCredentialsConfigured(a.cfg)
+}
+
+func (a *App) botPlatformURL(path string) string {
+	base := strings.TrimRight(strings.TrimSpace(a.cfg.BotPlatformBaseURL), "/")
+	parsed, err := url.Parse(base)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		base = defaultBotPlatformBaseURL
+	}
+	path = "/" + strings.TrimLeft(strings.TrimSpace(path), "/")
+	return base + path
+}
+
+func (a *App) giftCardCredentialsURL() string {
+	if validHTTPURL(a.cfg.GiftCardCredentialsURL) {
+		return a.cfg.GiftCardCredentialsURL
+	}
+	return a.botPlatformURL("/account/gift-card-credentials")
+}
+
+func (a *App) telegramWalletURL() string {
+	if validHTTPURL(a.cfg.TelegramWalletURL) {
+		return a.cfg.TelegramWalletURL
+	}
+	return a.botPlatformURL("/account/telegram-wallets")
+}
+
+func (a *App) sendPaymentCredentialsRequired(ctx context.Context, chatID int64, lang string, messageKey text.Key, setupURL string) {
+	a.sendText(ctx, chatID, text.Message(lang, messageKey, setupURL), paymentCredentialsKeyboard(lang, setupURL))
 }
 
 func (a *App) savePendingTextSetting(ctx context.Context, key, value string) error {
@@ -1669,7 +1716,7 @@ func (a *App) planUSDTPrice(slug string) string {
 
 func (a *App) usdtPaymentEnabled(slug string) bool {
 	plan, ok := a.plans.Get(slug)
-	return ok && strings.TrimSpace(plan.AmountUSDT) != "" && strings.TrimSpace(a.cfg.TONReceiveAddress) != ""
+	return ok && strings.TrimSpace(plan.AmountUSDT) != "" && a.usdtCredentialsConfigured()
 }
 
 func (a *App) planGiftStoreLink(slug string) string {

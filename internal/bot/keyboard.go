@@ -198,6 +198,14 @@ func planOptionPromptKeyboard(lang, slug string) models.ReplyMarkup {
 	}
 }
 
+func paymentCredentialsKeyboard(lang, setupURL string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{
+		InlineKeyboard: [][]models.InlineKeyboardButton{
+			{{Text: text.Button(lang, text.ButtonSetPaymentCredentials), URL: setupURL}},
+		},
+	}
+}
+
 func languageKeyboard(lang string) models.ReplyMarkup {
 	return languageSelectionKeyboard("admin:language:", "admin:settings", lang)
 }

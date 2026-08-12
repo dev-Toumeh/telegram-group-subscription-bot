@@ -11,8 +11,6 @@ import (
 	"wiki-subscription/internal/text"
 )
 
-var errTranslationUnavailable = errors.New("automatic translation is unavailable")
-
 func localizedDescriptionKeys() []string {
 	return []string{
 		"landing_page_description",
@@ -32,32 +30,39 @@ func isLocalizedDescriptionKey(key string) bool {
 }
 
 func (a *App) saveLocalizedDescription(ctx context.Context, key, source string) error {
-	if a.translator == nil {
-		return errTranslationUnavailable
-	}
-	translationCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-
-	result, err := a.translator.Translate(translationCtx, source, text.SupportedLanguageCodes())
-	if err != nil {
-		return fmt.Errorf("%w: %v", errTranslationUnavailable, err)
-	}
-	detected := text.ResolveTelegramLanguage(result.DetectedLanguage, "")
-	if text.IsSupported(result.DetectedLanguage) {
-		result.Values[detected] = strings.TrimSpace(source)
-	}
+	source = strings.TrimSpace(source)
+	values := make(map[string]string, len(text.SupportedLanguageCodes()))
 	for _, lang := range text.SupportedLanguageCodes() {
-		if strings.TrimSpace(result.Values[lang]) == "" {
-			return fmt.Errorf("%w: missing %s translation", errTranslationUnavailable, lang)
-		}
+		values[lang] = source
 	}
-	return a.db.SetLocalizedSetting(ctx, key, strings.TrimSpace(source), result.DetectedLanguage, result.Values)
+
+	detectedLanguage := ""
+	if a.translator != nil {
+		translationCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+
+		result, err := a.translator.Translate(translationCtx, source, text.SupportedLanguageCodes())
+		if err != nil {
+			log.Printf("[TRANSLATION] fallback_to_source key=%s error=%v", key, err)
+		} else {
+			detectedLanguage = result.DetectedLanguage
+			for _, lang := range text.SupportedLanguageCodes() {
+				if translated := strings.TrimSpace(result.Values[lang]); translated != "" {
+					values[lang] = translated
+				}
+			}
+			detected := text.ResolveTelegramLanguage(detectedLanguage, "")
+			if text.IsSupported(detectedLanguage) {
+				values[detected] = source
+			}
+		}
+	} else {
+		log.Printf("[TRANSLATION] fallback_to_source key=%s reason=translator_unavailable", key)
+	}
+	return a.db.SetLocalizedSetting(ctx, key, source, detectedLanguage, values)
 }
 
 func (a *App) migrateLocalizedDescriptions(ctx context.Context) error {
-	if a.translator == nil {
-		return nil
-	}
 	var failures []string
 	for _, key := range localizedDescriptionKeys() {
 		complete, err := a.db.HasCompleteLocalizedSetting(ctx, key, text.SupportedLanguageCodes())

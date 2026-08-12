@@ -46,16 +46,31 @@ func TestSaveLocalizedDescriptionStoresEveryLanguage(t *testing.T) {
 	}
 }
 
-func TestSaveLocalizedDescriptionFailurePreservesPreviousText(t *testing.T) {
+func TestSaveLocalizedDescriptionTranslationFailureStoresSourceForEveryLanguage(t *testing.T) {
 	app := localizedDescriptionTestApp(t, &fakeDescriptionTranslator{err: errors.New("service down")})
 	if err := app.db.SetSetting(context.Background(), "landing_page_description", "previous"); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.saveLocalizedDescription(context.Background(), "landing_page_description", "replacement"); err == nil {
-		t.Fatal("expected translation error")
+	if err := app.saveLocalizedDescription(context.Background(), "landing_page_description", "replacement"); err != nil {
+		t.Fatal(err)
 	}
-	got, err := app.db.Setting(context.Background(), "landing_page_description", "")
-	if err != nil || got != "previous" {
-		t.Fatalf("value after failure = %q, err=%v", got, err)
+	for _, lang := range []string{"en", "de", "ar", "es", "fr"} {
+		got, err := app.db.LocalizedSetting(context.Background(), "landing_page_description", lang, "")
+		if err != nil || got != "replacement" {
+			t.Fatalf("%s value = %q, err=%v, want replacement", lang, got, err)
+		}
+	}
+}
+
+func TestSaveLocalizedDescriptionWithoutTranslatorStoresSourceForEveryLanguage(t *testing.T) {
+	app := localizedDescriptionTestApp(t, nil)
+	if err := app.saveLocalizedDescription(context.Background(), "landing_page_description", "Same everywhere"); err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"en", "de", "ar", "es", "fr"} {
+		got, err := app.db.LocalizedSetting(context.Background(), "landing_page_description", lang, "")
+		if err != nil || got != "Same everywhere" {
+			t.Fatalf("%s value = %q, err=%v", lang, got, err)
+		}
 	}
 }

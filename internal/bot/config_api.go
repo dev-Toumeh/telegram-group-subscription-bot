@@ -1,0 +1,209 @@
+package bot
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+const (
+	botConfigAPIVersion      = 1
+	botConfigRequestTimeout  = 3 * time.Second
+	botConfigMaxResponseSize = 64 << 10
+)
+
+type botConfigAPIResponse struct {
+	Version  int                       `json:"version"`
+	Platform botConfigPlatformResponse `json:"platform"`
+	Payments botConfigPaymentResponse  `json:"payments"`
+}
+
+type botConfigPlatformResponse struct {
+	BaseURL                string `json:"base_url"`
+	ManageBotURL           string `json:"manage_bot_url"`
+	GiftCardCredentialsURL string `json:"gift_card_credentials_url"`
+	TelegramWalletURL      string `json:"telegram_wallet_url"`
+}
+
+type botConfigPaymentResponse struct {
+	BinanceGiftCard *botConfigBinanceResponse `json:"binance_gift_card"`
+	TelegramWallet  *botConfigWalletResponse  `json:"telegram_wallet"`
+}
+
+type botConfigBinanceResponse struct {
+	Configured bool     `json:"configured"`
+	APIKey     string   `json:"api_key"`
+	APISecret  string   `json:"api_secret"`
+	Currencies []string `json:"currencies"`
+}
+
+type botConfigWalletResponse struct {
+	Configured     bool   `json:"configured"`
+	ReceiveAddress string `json:"receive_address"`
+	APIKey         string `json:"api_key"`
+	APIBaseURL     string `json:"api_base_url"`
+}
+
+func loadBotConfigAPI(ctx context.Context, cfg *Config) {
+	apiURL := strings.TrimSpace(cfg.BotConfigAPIURL)
+	token := strings.TrimSpace(cfg.BotConfigAPIToken)
+	if apiURL == "" && token == "" {
+		log.Printf("[BOT_CONFIG] api_not_configured using_local_payment_credentials=true")
+		return
+	}
+	if apiURL == "" || token == "" {
+		log.Printf("[BOT_CONFIG] invalid_bootstrap_config using_local_payment_credentials=true")
+		return
+	}
+
+	result, err := fetchBotConfigAPI(ctx, apiURL, token)
+	if err != nil {
+		log.Printf("[BOT_CONFIG] request_failed using_local_payment_credentials=true error=%v", err)
+		return
+	}
+	applyBotConfigAPI(cfg, result)
+}
+
+func fetchBotConfigAPI(ctx context.Context, baseURL, token string) (botConfigAPIResponse, error) {
+	client := &http.Client{
+		Timeout: botConfigRequestTimeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return fmt.Errorf("redirects are not allowed")
+		},
+	}
+	return fetchBotConfigAPIWithClient(ctx, client, baseURL, token)
+}
+
+func fetchBotConfigAPIWithClient(ctx context.Context, client *http.Client, baseURL, token string) (botConfigAPIResponse, error) {
+	endpoint, err := url.Parse(strings.TrimRight(strings.TrimSpace(baseURL), "/") + "/v1/bot-config")
+	if err != nil || endpoint.Scheme != "http" || endpoint.Host == "" || !isLoopbackHost(endpoint.Hostname()) {
+		return botConfigAPIResponse{}, fmt.Errorf("invalid API URL")
+	}
+
+	requestCtx, cancel := context.WithTimeout(ctx, botConfigRequestTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(requestCtx, http.MethodGet, endpoint.String(), nil)
+	if err != nil {
+		return botConfigAPIResponse{}, fmt.Errorf("build request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/json")
+
+	response, err := client.Do(req)
+	if err != nil {
+		return botConfigAPIResponse{}, fmt.Errorf("request: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return botConfigAPIResponse{}, fmt.Errorf("unexpected HTTP status %d", response.StatusCode)
+	}
+
+	limited := io.LimitReader(response.Body, botConfigMaxResponseSize+1)
+	body, err := io.ReadAll(limited)
+	if err != nil {
+		return botConfigAPIResponse{}, fmt.Errorf("read response: %w", err)
+	}
+	if len(body) > botConfigMaxResponseSize {
+		return botConfigAPIResponse{}, fmt.Errorf("response exceeds size limit")
+	}
+	var result botConfigAPIResponse
+	if err := json.Unmarshal(body, &result); err != nil {
+		return botConfigAPIResponse{}, fmt.Errorf("decode response")
+	}
+	if result.Version != botConfigAPIVersion {
+		return botConfigAPIResponse{}, fmt.Errorf("unsupported response version %d", result.Version)
+	}
+	return result, nil
+}
+
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(strings.TrimSpace(host), "localhost") {
+		return true
+	}
+	ip := net.ParseIP(strings.TrimSpace(host))
+	return ip != nil && ip.IsLoopback()
+}
+
+func applyBotConfigAPI(cfg *Config, result botConfigAPIResponse) {
+	applyPlatformLinks(cfg, result.Platform)
+
+	if gift := result.Payments.BinanceGiftCard; gift == nil {
+		log.Printf("[BOT_CONFIG] gift_card_response_missing using_local_credentials=true")
+	} else if gift.Configured {
+		currencies := normalizedConfigCurrencies(gift.Currencies)
+		if strings.TrimSpace(gift.APIKey) == "" || strings.TrimSpace(gift.APISecret) == "" || currencies == "" {
+			log.Printf("[BOT_CONFIG] gift_card_response_incomplete using_local_credentials=true")
+		} else {
+			cfg.BinanceAPIKey = strings.TrimSpace(gift.APIKey)
+			cfg.BinanceAPISecret = strings.TrimSpace(gift.APISecret)
+			cfg.BinanceGiftCurrencies = currencies
+			log.Printf("[BOT_CONFIG] gift_card_source=api configured=true")
+		}
+	} else {
+		log.Printf("[BOT_CONFIG] gift_card_source=local api_configured=false local_configured=%v", localGiftCardCredentialsConfigured(*cfg))
+	}
+
+	if wallet := result.Payments.TelegramWallet; wallet == nil {
+		log.Printf("[BOT_CONFIG] telegram_wallet_response_missing using_local_credentials=true")
+	} else if wallet.Configured {
+		if strings.TrimSpace(wallet.ReceiveAddress) == "" || strings.TrimSpace(wallet.APIKey) == "" || !validHTTPURL(wallet.APIBaseURL) {
+			log.Printf("[BOT_CONFIG] telegram_wallet_response_incomplete using_local_credentials=true")
+		} else {
+			cfg.TONReceiveAddress = strings.TrimSpace(wallet.ReceiveAddress)
+			cfg.TONAPIKey = strings.TrimSpace(wallet.APIKey)
+			cfg.TONAPIBaseURL = strings.TrimRight(strings.TrimSpace(wallet.APIBaseURL), "/")
+			log.Printf("[BOT_CONFIG] telegram_wallet_source=api configured=true")
+		}
+	} else {
+		log.Printf("[BOT_CONFIG] telegram_wallet_source=local api_configured=false local_configured=%v", localUSDTCredentialsConfigured(*cfg))
+	}
+}
+
+func applyPlatformLinks(cfg *Config, platform botConfigPlatformResponse) {
+	if validHTTPURL(platform.BaseURL) {
+		cfg.BotPlatformBaseURL = strings.TrimRight(strings.TrimSpace(platform.BaseURL), "/")
+	}
+	if validHTTPURL(platform.GiftCardCredentialsURL) {
+		cfg.GiftCardCredentialsURL = strings.TrimSpace(platform.GiftCardCredentialsURL)
+	} else {
+		log.Printf("[BOT_CONFIG] gift_card_credentials_url_invalid using_local_url=true")
+	}
+	if validHTTPURL(platform.TelegramWalletURL) {
+		cfg.TelegramWalletURL = strings.TrimSpace(platform.TelegramWalletURL)
+	} else {
+		log.Printf("[BOT_CONFIG] telegram_wallet_url_invalid using_local_url=true")
+	}
+}
+
+func normalizedConfigCurrencies(values []string) string {
+	seen := make(map[string]bool)
+	var result []string
+	for _, value := range values {
+		value = strings.ToUpper(strings.TrimSpace(value))
+		if (value == "USDC" || value == "USDT") && !seen[value] {
+			seen[value] = true
+			result = append(result, value)
+		}
+	}
+	return strings.Join(result, ",")
+}
+
+func validHTTPURL(value string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(value))
+	return err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
+}
+
+func localGiftCardCredentialsConfigured(cfg Config) bool {
+	return strings.TrimSpace(cfg.BinanceAPIKey) != "" && strings.TrimSpace(cfg.BinanceAPISecret) != ""
+}
+
+func localUSDTCredentialsConfigured(cfg Config) bool {
+	return strings.TrimSpace(cfg.TONReceiveAddress) != "" && strings.TrimSpace(cfg.TONAPIKey) != ""
+}

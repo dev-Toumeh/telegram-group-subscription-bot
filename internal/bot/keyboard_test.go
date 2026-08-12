@@ -385,3 +385,18 @@ func TestPlanSubscriptionOptionsKeyboardHasPlanEditableOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestPaymentCredentialsKeyboardUsesRealURL(t *testing.T) {
+	const setupURL = "https://platform.example/account/telegram-wallets"
+	keyboard := asInlineKeyboard(t, paymentCredentialsKeyboard("en", setupURL))
+	if len(keyboard.InlineKeyboard) != 1 || len(keyboard.InlineKeyboard[0]) != 1 {
+		t.Fatalf("unexpected credential keyboard: %+v", keyboard.InlineKeyboard)
+	}
+	button := keyboard.InlineKeyboard[0][0]
+	if button.URL != setupURL {
+		t.Fatalf("credential URL = %q, want %q", button.URL, setupURL)
+	}
+	if button.CallbackData != "" {
+		t.Fatalf("credential button uses callback data %q instead of a URL", button.CallbackData)
+	}
+}

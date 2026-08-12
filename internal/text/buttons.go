@@ -47,6 +47,7 @@ const (
 	ButtonPayUSDT                Key = "button_pay_usdt"
 	ButtonOpenWallet             Key = "button_open_wallet"
 	ButtonCheckPayment           Key = "button_check_payment"
+	ButtonSetPaymentCredentials  Key = "button_set_payment_credentials"
 )
 
 var buttons = map[Key]map[Lang]string{
@@ -96,4 +97,5 @@ var buttons = map[Key]map[Lang]string{
 	ButtonPayUSDT:                {AR: "💵 الدفع بـ USDT", DE: "💵 Mit USDT zahlen", EN: "💵 Pay with USDT", ES: "💵 Pagar con USDT", FR: "💵 Payer avec USDT"},
 	ButtonOpenWallet:             {AR: "💎 فتح المحفظة", DE: "💎 Wallet öffnen", EN: "💎 Open Wallet", ES: "💎 Abrir Wallet", FR: "💎 Ouvrir Wallet"},
 	ButtonCheckPayment:           {AR: "✅ التحقق من الدفع", DE: "✅ Zahlung prüfen", EN: "✅ Check Payment", ES: "✅ Comprobar pago", FR: "✅ Vérifier le paiement"},
+	ButtonSetPaymentCredentials:  {AR: "🔐 إعداد بيانات الاعتماد", DE: "🔐 Zugangsdaten einrichten", EN: "🔐 Set Credentials", ES: "🔐 Configurar credenciales", FR: "🔐 Configurer les identifiants"},
 }
