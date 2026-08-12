@@ -172,11 +172,11 @@ func planSubscriptionOptionsKeyboard(lang, slug string) models.ReplyMarkup {
 	return &models.InlineKeyboardMarkup{
 		InlineKeyboard: [][]models.InlineKeyboardButton{
 			{{Text: text.Button(lang, text.ButtonPriceOneMonth), CallbackData: "admin:subscription:price:" + slug}},
-			{{Text: text.Button(lang, text.ButtonPriceStars), CallbackData: "admin:subscription:stars_price:" + slug}},
-			{{Text: text.Button(lang, text.ButtonPriceUSDT), CallbackData: "admin:subscription:usdt_price:" + slug}},
 			{{Text: text.Button(lang, text.ButtonPurchaseVideo), CallbackData: "admin:subscription:video:" + slug}},
 			{{Text: text.Button(lang, text.ButtonGiftStoreLink), CallbackData: "admin:subscription:gift_store_link:" + slug}},
 			{{Text: text.Button(lang, text.ButtonGiftCardDescription), CallbackData: "admin:subscription:gift_card_description:" + slug}},
+			{{Text: text.Button(lang, text.ButtonPriceStars), CallbackData: "admin:subscription:stars_price:" + slug}},
+			{{Text: text.Button(lang, text.ButtonPriceUSDT), CallbackData: "admin:subscription:usdt_price:" + slug}},
 			{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:subscription_options"}},
 		},
 	}
@@ -198,10 +198,11 @@ func planOptionPromptKeyboard(lang, slug string) models.ReplyMarkup {
 	}
 }
 
-func paymentCredentialsKeyboard(lang, setupURL string) models.ReplyMarkup {
+func paymentCredentialsKeyboard(lang, setupURL, slug string) models.ReplyMarkup {
 	return &models.InlineKeyboardMarkup{
 		InlineKeyboard: [][]models.InlineKeyboardButton{
 			{{Text: text.Button(lang, text.ButtonSetPaymentCredentials), URL: setupURL}},
+			{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:subscription:plan:" + slug}},
 		},
 	}
 }

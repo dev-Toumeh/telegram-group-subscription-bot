@@ -43,3 +43,18 @@ func TestInvalidGiftCodeMessageDoesNotShowVerificationCodeExample(t *testing.T) 
 		t.Fatal("gift-code invalid message should show the gift-code example")
 	}
 }
+
+func TestCredentialMessagesExplainAssignmentWithoutFakeUsername(t *testing.T) {
+	for _, key := range []Key{MessageGiftCardCredentialsRequired, MessageUSDTCredentialsRequired} {
+		message := Message("en", key)
+		if !strings.Contains(message, "this bot") || !strings.Contains(message, "My Bots") {
+			t.Fatalf("credential message %q does not explain bot assignment", message)
+		}
+		if strings.Contains(message, "@botusername") {
+			t.Fatalf("credential message contains a fake username: %q", message)
+		}
+		if strings.Contains(message, "http://") || strings.Contains(message, "https://") {
+			t.Fatalf("credential message contains a URL: %q", message)
+		}
+	}
+}

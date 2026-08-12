@@ -1417,7 +1417,7 @@ func (a *App) handleAdminCallback(ctx context.Context, b *tgbot.Bot, update *mod
 		slug := strings.TrimPrefix(data, "admin:subscription:price:")
 		if !a.giftCardCredentialsConfigured() {
 			_ = a.clearAdminPending(ctx, user.ID)
-			a.sendPaymentCredentialsRequired(ctx, chatID, lang, text.MessageGiftCardCredentialsRequired, a.giftCardCredentialsURL())
+			a.replaceAdminText(ctx, chatID, messageID, a.giftCardCredentialsMessage(lang), paymentCredentialsKeyboard(lang, a.giftCardCredentialsURL(), slug))
 			break
 		}
 		_ = a.setPendingTextKey(ctx, user.ID, planPriceSettingKey(slug))
@@ -1430,7 +1430,7 @@ func (a *App) handleAdminCallback(ctx context.Context, b *tgbot.Bot, update *mod
 		slug := strings.TrimPrefix(data, "admin:subscription:usdt_price:")
 		if !a.usdtCredentialsConfigured() {
 			_ = a.clearAdminPending(ctx, user.ID)
-			a.sendPaymentCredentialsRequired(ctx, chatID, lang, text.MessageUSDTCredentialsRequired, a.telegramWalletURL())
+			a.replaceAdminText(ctx, chatID, messageID, a.telegramWalletCredentialsMessage(lang), paymentCredentialsKeyboard(lang, a.telegramWalletURL(), slug))
 			break
 		}
 		_ = a.setPendingTextKey(ctx, user.ID, planSettingKey(slug, "usdt"))
@@ -1515,9 +1515,9 @@ func (a *App) planSubscriptionOptionsText(lang, slug string) string {
 		lang,
 		text.MessagePlanSubscriptionOptions,
 		planLabel(lang, slug),
-		emptyDash(a.planPrice(slug)),
-		emptyDash(a.planStarsPrice(slug)),
-		emptyDash(a.planUSDTPrice(slug)),
+		priceForDisplay(lang, a.planPrice(slug), "USDC"),
+		priceForDisplay(lang, a.planStarsPrice(slug), "Stars"),
+		priceForDisplay(lang, a.planUSDTPrice(slug), "USDT"),
 		configuredLabel(lang, a.planPurchaseVideo(slug) != ""),
 		emptyDash(a.planGiftStoreLink(slug)),
 	)
@@ -1555,8 +1555,18 @@ func (a *App) telegramWalletURL() string {
 	return a.botPlatformURL("/account/telegram-wallets")
 }
 
-func (a *App) sendPaymentCredentialsRequired(ctx context.Context, chatID int64, lang string, messageKey text.Key, setupURL string) {
-	a.sendText(ctx, chatID, text.Message(lang, messageKey, setupURL), paymentCredentialsKeyboard(lang, setupURL))
+func (a *App) giftCardCredentialsMessage(lang string) string {
+	if value := strings.TrimSpace(a.cfg.GiftCardCredentialsMessage); value != "" {
+		return "⚠️ " + strings.TrimPrefix(value, "⚠️ ")
+	}
+	return text.Message(lang, text.MessageGiftCardCredentialsRequired)
+}
+
+func (a *App) telegramWalletCredentialsMessage(lang string) string {
+	if value := strings.TrimSpace(a.cfg.TelegramWalletMessage); value != "" {
+		return "⚠️ " + strings.TrimPrefix(value, "⚠️ ")
+	}
+	return text.Message(lang, text.MessageUSDTCredentialsRequired)
 }
 
 func (a *App) savePendingTextSetting(ctx context.Context, key, value string) error {
@@ -1653,6 +1663,25 @@ func emptyDash(value string) string {
 		return "-"
 	}
 	return value
+}
+
+func priceForDisplay(lang, value, currency string) string {
+	value = strings.TrimSpace(value)
+	if value != "" {
+		return value + " " + currency
+	}
+	switch lang {
+	case string(text.AR):
+		return "غير متاح"
+	case string(text.DE):
+		return "Nicht verfügbar"
+	case string(text.ES):
+		return "No disponible"
+	case string(text.FR):
+		return "Indisponible"
+	default:
+		return "Not available"
+	}
 }
 
 func giftStoreLinkForDisplay(value string) string {

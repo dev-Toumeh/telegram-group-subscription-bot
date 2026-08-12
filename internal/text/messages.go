@@ -196,11 +196,11 @@ var messages = map[Key]map[Lang]string{
 		FR: "Options d'abonnement" + menuDivider + "Choisissez l'abonnement à modifier.",
 	},
 	MessagePlanSubscriptionOptions: {
-		AR: "خيارات %s" + menuDivider + "السعر: %s USDC\nالسعر بالنجوم: %s Stars\nسعر USDT: %s USDT\nفيديو الشراء: %s\nرابط متجر الهدية:\n%s",
-		DE: "%s Optionen" + menuDivider + "Preis: %s USDC\nStars-Preis: %s Stars\nUSDT-Preis: %s USDT\nKaufvideo: %s\nShop-Link:\n%s",
-		EN: "%s options" + menuDivider + "Price: %s USDC\nStars price: %s Stars\nUSDT price: %s USDT\nPurchase video: %s\nGift store link:\n%s",
-		ES: "Opciones de %s" + menuDivider + "Precio: %s USDC\nPrecio en Stars: %s Stars\nPrecio en USDT: %s USDT\nVídeo de compra: %s\nEnlace de tienda:\n%s",
-		FR: "Options %s" + menuDivider + "Prix : %s USDC\nPrix en Stars : %s Stars\nPrix USDT : %s USDT\nVidéo d'achat : %s\nLien boutique :\n%s",
+		AR: "خيارات %s" + menuDivider + "سعر بطاقة الهدية: %s\nالسعر بالنجوم: %s\nسعر عملة USDT: %s\nفيديو الشراء: %s\nرابط متجر الهدية:\n%s",
+		DE: "%s Optionen" + menuDivider + "Geschenkkartenpreis: %s\nStars-Preis: %s\nUSDT-Kryptopreis: %s\nKaufvideo: %s\nShop-Link:\n%s",
+		EN: "%s options" + menuDivider + "Gift Card Price: %s\nStars Price: %s\nCrypto USDT Price: %s\nPurchase video: %s\nGift store link:\n%s",
+		ES: "Opciones de %s" + menuDivider + "Precio de tarjeta regalo: %s\nPrecio en Stars: %s\nPrecio cripto USDT: %s\nVídeo de compra: %s\nEnlace de tienda:\n%s",
+		FR: "Options %s" + menuDivider + "Prix de la carte cadeau : %s\nPrix en Stars : %s\nPrix crypto USDT : %s\nVidéo d'achat : %s\nLien boutique :\n%s",
 	},
 	MessageManualLinksTitle: {
 		AR: "روابط البيع اليدوي" + menuDivider + "اختر مدة الاشتراك لإنشاء رابط بيع يدوي. الرابط صالح لأول مستخدم يدخل منه فقط.",
@@ -360,10 +360,10 @@ var messages = map[Key]map[Lang]string{
 		AR: "أرسل سعر USDT الجديد لهذه الخطة. مثال: 25", DE: "Sende den neuen USDT-Preis für diesen Plan. Beispiel: 25", EN: "Send the new USDT price for this plan. Example: 25", ES: "Envía el nuevo precio USDT para este plan. Ejemplo: 25", FR: "Envoyez le nouveau prix USDT pour cet abonnement. Exemple : 25",
 	},
 	MessageGiftCardCredentialsRequired: {
-		AR: "⚠️ اضبط بيانات اعتماد بطاقة الهدايا أولاً، ثم حاول مرة أخرى.\n\n%s", DE: "⚠️ Richte zuerst die Geschenkkarten-Zugangsdaten ein und versuche es erneut.\n\n%s", EN: "⚠️ Set the Gift Card credentials first, then try again.\n\n%s", ES: "⚠️ Configura primero las credenciales de tarjetas regalo y vuelve a intentarlo.\n\n%s", FR: "⚠️ Configurez d'abord les identifiants de carte cadeau, puis réessayez.\n\n%s",
+		AR: "⚠️ اضبط بيانات اعتماد بطاقة الهدايا، ثم عيّنها إلى هذا البوت ضمن My Bots.", DE: "⚠️ Richte die Geschenkkarten-Zugangsdaten ein und weise sie dann diesem Bot unter My Bots zu.", EN: "⚠️ Set up your Gift Card credentials, then assign them to this bot under My Bots.", ES: "⚠️ Configura las credenciales de tarjetas regalo y asígnalas a este bot en My Bots.", FR: "⚠️ Configurez les identifiants de carte cadeau, puis attribuez-les à ce bot dans My Bots.",
 	},
 	MessageUSDTCredentialsRequired: {
-		AR: "⚠️ اضبط بيانات اعتماد محفظة Telegram أولاً، ثم حاول مرة أخرى.\n\n%s", DE: "⚠️ Richte zuerst die Telegram-Wallet-Zugangsdaten ein und versuche es erneut.\n\n%s", EN: "⚠️ Set the Telegram Wallet credentials first, then try again.\n\n%s", ES: "⚠️ Configura primero las credenciales de Telegram Wallet y vuelve a intentarlo.\n\n%s", FR: "⚠️ Configurez d'abord les identifiants Telegram Wallet, puis réessayez.\n\n%s",
+		AR: "⚠️ اضبط بيانات اعتماد محفظة Telegram، ثم عيّنها إلى هذا البوت ضمن My Bots.", DE: "⚠️ Richte die Telegram-Wallet-Zugangsdaten ein und weise sie dann diesem Bot unter My Bots zu.", EN: "⚠️ Set up your Telegram Wallet credentials, then assign them to this bot under My Bots.", ES: "⚠️ Configura las credenciales de Telegram Wallet y asígnalas a este bot en My Bots.", FR: "⚠️ Configurez les identifiants Telegram Wallet, puis attribuez-les à ce bot dans My Bots.",
 	},
 	MessageSendGiftStoreLink: {
 		AR: "أرسل رابط المتجر الذي يمكن للمستخدم شراء بطاقة الهدية منه.",

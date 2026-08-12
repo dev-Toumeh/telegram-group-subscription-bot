@@ -64,8 +64,15 @@ func TestApplyBotConfigAPIOverridesCompleteMethodsIndependently(t *testing.T) {
 			TelegramWalletURL:      "https://bots.example.com/account/telegram-wallets",
 		},
 		Payments: botConfigPaymentResponse{
-			BinanceGiftCard: &botConfigBinanceResponse{Configured: true, APIKey: "api-binance-key", APISecret: "api-binance-secret", Currencies: []string{"USDT", "USDC", "USDT"}},
-			TelegramWallet:  &botConfigWalletResponse{Configured: false},
+			BinanceGiftCard: &botConfigBinanceResponse{
+				Configured: true, SetupURL: "https://bots.example.com/gift-setup",
+				MissingCredentialsMessage: "Set up Gift Cards for @RealBot under My Bots.",
+				APIKey:                    "api-binance-key", APISecret: "api-binance-secret", Currencies: []string{"USDT", "USDC", "USDT"},
+			},
+			TelegramWallet: &botConfigWalletResponse{
+				Configured: false, SetupURL: "https://bots.example.com/wallet-setup",
+				MissingCredentialsMessage: "Set up Telegram Wallet for @RealBot under My Bots.",
+			},
 		},
 	})
 
@@ -75,8 +82,11 @@ func TestApplyBotConfigAPIOverridesCompleteMethodsIndependently(t *testing.T) {
 	if cfg.TONReceiveAddress != "local-wallet" || cfg.TONAPIKey != "local-ton-key" {
 		t.Fatalf("local wallet fallback was not preserved: %#v", cfg)
 	}
-	if cfg.GiftCardCredentialsURL != "https://bots.example.com/account/gift-card-credentials" || cfg.TelegramWalletURL != "https://bots.example.com/account/telegram-wallets" {
+	if cfg.GiftCardCredentialsURL != "https://bots.example.com/gift-setup" || cfg.TelegramWalletURL != "https://bots.example.com/wallet-setup" {
 		t.Fatalf("platform URLs were not applied: %#v", cfg)
+	}
+	if cfg.GiftCardCredentialsMessage != "Set up Gift Cards for @RealBot under My Bots." || cfg.TelegramWalletMessage != "Set up Telegram Wallet for @RealBot under My Bots." {
+		t.Fatalf("API credential messages were not applied: %#v", cfg)
 	}
 }
 

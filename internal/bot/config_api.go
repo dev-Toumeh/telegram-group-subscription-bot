@@ -21,8 +21,14 @@ const (
 
 type botConfigAPIResponse struct {
 	Version  int                       `json:"version"`
+	Bot      botConfigBotResponse      `json:"bot"`
 	Platform botConfigPlatformResponse `json:"platform"`
 	Payments botConfigPaymentResponse  `json:"payments"`
+}
+
+type botConfigBotResponse struct {
+	Username    string `json:"username"`
+	DisplayName string `json:"display_name"`
 }
 
 type botConfigPlatformResponse struct {
@@ -38,17 +44,23 @@ type botConfigPaymentResponse struct {
 }
 
 type botConfigBinanceResponse struct {
-	Configured bool     `json:"configured"`
-	APIKey     string   `json:"api_key"`
-	APISecret  string   `json:"api_secret"`
-	Currencies []string `json:"currencies"`
+	Supported                 bool     `json:"supported"`
+	Configured                bool     `json:"configured"`
+	SetupURL                  string   `json:"setup_url"`
+	MissingCredentialsMessage string   `json:"missing_credentials_message"`
+	APIKey                    string   `json:"api_key"`
+	APISecret                 string   `json:"api_secret"`
+	Currencies                []string `json:"currencies"`
 }
 
 type botConfigWalletResponse struct {
-	Configured     bool   `json:"configured"`
-	ReceiveAddress string `json:"receive_address"`
-	APIKey         string `json:"api_key"`
-	APIBaseURL     string `json:"api_base_url"`
+	Supported                 bool   `json:"supported"`
+	Configured                bool   `json:"configured"`
+	SetupURL                  string `json:"setup_url"`
+	MissingCredentialsMessage string `json:"missing_credentials_message"`
+	ReceiveAddress            string `json:"receive_address"`
+	APIKey                    string `json:"api_key"`
+	APIBaseURL                string `json:"api_base_url"`
 }
 
 func loadBotConfigAPI(ctx context.Context, cfg *Config) {
@@ -149,6 +161,14 @@ func applyBotConfigAPI(cfg *Config, result botConfigAPIResponse) {
 	} else {
 		log.Printf("[BOT_CONFIG] gift_card_source=local api_configured=false local_configured=%v", localGiftCardCredentialsConfigured(*cfg))
 	}
+	if gift := result.Payments.BinanceGiftCard; gift != nil {
+		if validHTTPURL(gift.SetupURL) {
+			cfg.GiftCardCredentialsURL = strings.TrimSpace(gift.SetupURL)
+		}
+		if strings.TrimSpace(gift.MissingCredentialsMessage) != "" {
+			cfg.GiftCardCredentialsMessage = strings.TrimSpace(gift.MissingCredentialsMessage)
+		}
+	}
 
 	if wallet := result.Payments.TelegramWallet; wallet == nil {
 		log.Printf("[BOT_CONFIG] telegram_wallet_response_missing using_local_credentials=true")
@@ -163,6 +183,14 @@ func applyBotConfigAPI(cfg *Config, result botConfigAPIResponse) {
 		}
 	} else {
 		log.Printf("[BOT_CONFIG] telegram_wallet_source=local api_configured=false local_configured=%v", localUSDTCredentialsConfigured(*cfg))
+	}
+	if wallet := result.Payments.TelegramWallet; wallet != nil {
+		if validHTTPURL(wallet.SetupURL) {
+			cfg.TelegramWalletURL = strings.TrimSpace(wallet.SetupURL)
+		}
+		if strings.TrimSpace(wallet.MissingCredentialsMessage) != "" {
+			cfg.TelegramWalletMessage = strings.TrimSpace(wallet.MissingCredentialsMessage)
+		}
 	}
 }
 

@@ -75,3 +75,16 @@ func TestUSDTPaymentRequiresCompleteWalletCredentials(t *testing.T) {
 		t.Fatal("USDT payment disabled with complete wallet credentials and price")
 	}
 }
+
+func TestCredentialMessagesPreferConfigurationAPIValues(t *testing.T) {
+	app := &App{cfg: Config{
+		GiftCardCredentialsMessage: "Set up Gift Cards for @RealBot under My Bots.",
+		TelegramWalletMessage:      "Set up Telegram Wallet for @RealBot under My Bots.",
+	}}
+	if got := app.giftCardCredentialsMessage("de"); got != "⚠️ Set up Gift Cards for @RealBot under My Bots." {
+		t.Fatalf("gift-card message = %q", got)
+	}
+	if got := app.telegramWalletCredentialsMessage("ar"); got != "⚠️ Set up Telegram Wallet for @RealBot under My Bots." {
+		t.Fatalf("wallet message = %q", got)
+	}
+}

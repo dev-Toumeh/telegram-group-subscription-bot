@@ -369,11 +369,11 @@ func TestPlanSubscriptionOptionsKeyboardHasPlanEditableOptions(t *testing.T) {
 
 	want := []string{
 		"admin:subscription:price:3m",
-		"admin:subscription:stars_price:3m",
-		"admin:subscription:usdt_price:3m",
 		"admin:subscription:video:3m",
 		"admin:subscription:gift_store_link:3m",
 		"admin:subscription:gift_card_description:3m",
+		"admin:subscription:stars_price:3m",
+		"admin:subscription:usdt_price:3m",
 		"admin:subscription_options",
 	}
 	if len(keyboard.InlineKeyboard) != len(want) {
@@ -388,8 +388,8 @@ func TestPlanSubscriptionOptionsKeyboardHasPlanEditableOptions(t *testing.T) {
 
 func TestPaymentCredentialsKeyboardUsesRealURL(t *testing.T) {
 	const setupURL = "https://platform.example/account/telegram-wallets"
-	keyboard := asInlineKeyboard(t, paymentCredentialsKeyboard("en", setupURL))
-	if len(keyboard.InlineKeyboard) != 1 || len(keyboard.InlineKeyboard[0]) != 1 {
+	keyboard := asInlineKeyboard(t, paymentCredentialsKeyboard("en", setupURL, "3m"))
+	if len(keyboard.InlineKeyboard) != 2 || len(keyboard.InlineKeyboard[0]) != 1 || len(keyboard.InlineKeyboard[1]) != 1 {
 		t.Fatalf("unexpected credential keyboard: %+v", keyboard.InlineKeyboard)
 	}
 	button := keyboard.InlineKeyboard[0][0]
@@ -398,5 +398,8 @@ func TestPaymentCredentialsKeyboardUsesRealURL(t *testing.T) {
 	}
 	if button.CallbackData != "" {
 		t.Fatalf("credential button uses callback data %q instead of a URL", button.CallbackData)
+	}
+	if got := keyboard.InlineKeyboard[1][0].CallbackData; got != "admin:subscription:plan:3m" {
+		t.Fatalf("back callback = %q", got)
 	}
 }
