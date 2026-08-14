@@ -70,16 +70,29 @@ const defaultLanguage = "en"
 const defaultBotPlatformBaseURL = "http://10.48.220.203:8080"
 
 type App struct {
-	cfg             Config
-	db              *db.DB
-	bot             *tgbot.Bot
-	analytics       *analytics.Service
-	payment         *payment.LinkService
-	flow            *payment.FlowService
-	plans           *subscription.Catalog
-	ton             *payment.TONClient
-	translator      descriptiontranslation.Service
-	giftCardEnabled bool
+	cfg        Config
+	db         *db.DB
+	bot        *tgbot.Bot
+	analytics  *analytics.Service
+	payment    *payment.LinkService
+	flow       *payment.FlowService
+	plans      *subscription.Catalog
+	translator descriptiontranslation.Service
+}
+
+func (a *App) paymentConfig(ctx context.Context) Config {
+	return resolveBotConfigAPI(ctx, a.cfg)
+}
+
+func (a *App) paymentFlow(cfg Config) *payment.FlowService {
+	binance := payment.NewBinanceClient(cfg.BinanceAPIKey, cfg.BinanceAPISecret, cfg.DebugLog)
+	flow := payment.NewFlowService(a.db, binance, a.payment, a.plans)
+	flow.SetAllowedTokens(cfg.BinanceGiftCurrencies)
+	return flow
+}
+
+func (a *App) tonClient(cfg Config) *payment.TONClient {
+	return payment.NewTONClient(cfg.TONAPIBaseURL, cfg.TONAPIKey)
 }
 
 func NewApp(ctx context.Context) (*App, error) {
@@ -88,7 +101,6 @@ func NewApp(ctx context.Context) (*App, error) {
 		return nil, err
 	}
 	configureLogging(cfg.DebugLog, cfg.Token)
-	loadBotConfigAPI(ctx, &cfg)
 
 	database, err := db.Open(cfg.DatabasePath)
 	if err != nil {
@@ -103,12 +115,10 @@ func NewApp(ctx context.Context) (*App, error) {
 	}
 
 	app := &App{
-		cfg:             cfg,
-		db:              database,
-		analytics:       analytics.NewService(database),
-		payment:         payment.NewLinkService(cfg.PrivateChannelID),
-		ton:             payment.NewTONClient(cfg.TONAPIBaseURL, cfg.TONAPIKey),
-		giftCardEnabled: strings.TrimSpace(cfg.BinanceAPIKey) != "" && strings.TrimSpace(cfg.BinanceAPISecret) != "",
+		cfg:       cfg,
+		db:        database,
+		analytics: analytics.NewService(database),
+		payment:   payment.NewLinkService(cfg.PrivateChannelID),
 	}
 	if strings.TrimSpace(cfg.GoogleCloudProject) != "" {
 		translator, translationErr := descriptiontranslation.NewGoogleService(ctx, cfg.GoogleCloudProject)
@@ -165,7 +175,7 @@ func (a *App) Run(ctx context.Context) error {
 	if a.translator != nil {
 		defer a.translator.Close()
 	}
-	log.Printf("[APP] starting bot debug_log=%v database=%s private_channel_configured=%v binance_configured=%v", a.cfg.DebugLog, a.cfg.DatabasePath, strings.TrimSpace(a.cfg.PrivateChannelID) != "", strings.TrimSpace(a.cfg.BinanceAPIKey) != "" && strings.TrimSpace(a.cfg.BinanceAPISecret) != "")
+	log.Printf("[APP] starting bot debug_log=%v database=%s private_channel_configured=%v local_binance_configured=%v managed_payment_api_configured=%v", a.cfg.DebugLog, a.cfg.DatabasePath, strings.TrimSpace(a.cfg.PrivateChannelID) != "", localGiftCardCredentialsConfigured(a.cfg), strings.TrimSpace(a.cfg.BotConfigAPIURL) != "" && strings.TrimSpace(a.cfg.BotConfigAPIToken) != "")
 	go a.runExpiredSubscriptionCleanup(ctx)
 	a.bot.Start(ctx)
 	return nil

@@ -88,7 +88,7 @@ func (a *App) handleMessage(ctx context.Context, b *tgbot.Bot, update *models.Up
 				return
 			}
 
-			plan, result, err := a.flow.HandleReference(ctx, user.ID, value)
+			plan, result, err := a.paymentFlow(a.paymentConfig(ctx)).HandleReference(ctx, user.ID, value)
 			if err != nil {
 				switch {
 				case errors.Is(err, paymentflow.ErrVerifyLimitHit):
@@ -129,7 +129,7 @@ func (a *App) handleMessage(ctx context.Context, b *tgbot.Bot, update *models.Up
 			lang := a.langFor(ctx, user)
 			value := strings.TrimSpace(update.Message.Text)
 			if paymentflow.IsNumericVerificationCode(value) {
-				plan, result, err := a.flow.HandleVerificationCode(ctx, user.ID, value)
+				plan, result, err := a.paymentFlow(a.paymentConfig(ctx)).HandleVerificationCode(ctx, user.ID, value)
 				if err != nil {
 					switch {
 					case errors.Is(err, paymentflow.ErrVerifyLimitHit):
@@ -583,7 +583,7 @@ func chatMemberUser(member models.ChatMember) *models.User {
 }
 
 func (a *App) handleGiftCode(ctx context.Context, chatID int64, userID int64, lang, value string) {
-	outcome, err := a.flow.HandleCode(ctx, userID, value, a.bot)
+	outcome, err := a.paymentFlow(a.paymentConfig(ctx)).HandleCode(ctx, userID, value, a.bot)
 	if err != nil {
 		if errors.Is(err, paymentflow.ErrRedeemLimitHit) {
 			a.sendText(ctx, chatID, text.Message(lang, text.MessageRedeemLimitHit), backToMainMenuKeyboard(lang))
@@ -788,7 +788,8 @@ func (a *App) replaceWithPurchase(ctx context.Context, chatID int64, messageID i
 }
 
 func (a *App) replacePaymentMethod(ctx context.Context, chatID int64, messageID int, lang, planSlug, caption string, admin bool) {
-	markup := paymentMethodKeyboardOptions(lang, planSlug, admin, a.giftCardEnabled, a.usdtPaymentEnabled(planSlug))
+	cfg := a.paymentConfig(ctx)
+	markup := paymentMethodKeyboardOptions(lang, planSlug, admin, a.giftCardCredentialsConfigured(cfg), a.usdtPaymentEnabled(planSlug, cfg))
 	videoFileID := strings.TrimSpace(a.cfg.PromoVideoFileID)
 	if videoFileID != "" {
 		_, err := a.bot.EditMessageMedia(ctx, &tgbot.EditMessageMediaParams{
@@ -983,11 +984,12 @@ func (a *App) handlePaymentCallback(ctx context.Context, b *tgbot.Bot, update *m
 	switch {
 	case strings.HasPrefix(update.CallbackQuery.Data, "payment:gift_card:"):
 		slug := strings.TrimPrefix(update.CallbackQuery.Data, "payment:gift_card:")
-		if !a.giftCardEnabled {
-			a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), paymentMethodKeyboardOptions(lang, slug, a.isAdmin(user), false, a.usdtPaymentEnabled(slug)))
+		cfg := a.paymentConfig(ctx)
+		if !a.giftCardCredentialsConfigured(cfg) {
+			a.replaceText(ctx, chatID, update.CallbackQuery.Message.Message.ID, text.Message(lang, text.MessageGiftCardPaymentMissingConfig), paymentMethodKeyboardOptions(lang, slug, a.isAdmin(user), false, a.usdtPaymentEnabled(slug, cfg)))
 			break
 		}
-		plan, err := a.flow.Start(ctx, user.ID, slug)
+		plan, err := a.paymentFlow(cfg).Start(ctx, user.ID, slug)
 		if err != nil {
 			if strings.Contains(err.Error(), "plan amount missing") {
 				a.sendText(ctx, chatID, text.Message(lang, text.MessagePlanAmountMissing), nil)
@@ -1000,7 +1002,8 @@ func (a *App) handlePaymentCallback(ctx context.Context, b *tgbot.Bot, update *m
 	case strings.HasPrefix(update.CallbackQuery.Data, "payment:ton:"):
 		slug := strings.TrimPrefix(update.CallbackQuery.Data, "payment:ton:")
 		if !a.isAdmin(user) {
-			a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentMethodComingSoon), paymentMethodKeyboardOptions(lang, slug, false, a.giftCardEnabled, a.usdtPaymentEnabled(slug)))
+			cfg := a.paymentConfig(ctx)
+			a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentMethodComingSoon), paymentMethodKeyboardOptions(lang, slug, false, a.giftCardCredentialsConfigured(cfg), a.usdtPaymentEnabled(slug, cfg)))
 			break
 		}
 		a.startTONPayment(ctx, chatID, update.CallbackQuery.Message.Message.ID, user.ID, lang, slug)
@@ -1061,12 +1064,14 @@ func (a *App) handlePaymentCallback(ctx context.Context, b *tgbot.Bot, update *m
 func (a *App) startStarsPayment(ctx context.Context, chatID int64, userID int64, lang, slug string, admin bool) {
 	plan, ok := a.plans.Get(slug)
 	if !ok || strings.TrimSpace(plan.AmountStars) == "" {
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageStarsPaymentMissingConfig), paymentMethodKeyboardOptions(lang, slug, admin, a.giftCardEnabled, a.usdtPaymentEnabled(slug)))
+		cfg := a.paymentConfig(ctx)
+		a.sendText(ctx, chatID, text.Message(lang, text.MessageStarsPaymentMissingConfig), paymentMethodKeyboardOptions(lang, slug, admin, a.giftCardCredentialsConfigured(cfg), a.usdtPaymentEnabled(slug, cfg)))
 		return
 	}
 	starsAmount, err := strconv.Atoi(strings.TrimSpace(plan.AmountStars))
 	if err != nil || starsAmount <= 0 {
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageStarsPaymentMissingConfig), paymentMethodKeyboardOptions(lang, slug, admin, a.giftCardEnabled, a.usdtPaymentEnabled(slug)))
+		cfg := a.paymentConfig(ctx)
+		a.sendText(ctx, chatID, text.Message(lang, text.MessageStarsPaymentMissingConfig), paymentMethodKeyboardOptions(lang, slug, admin, a.giftCardCredentialsConfigured(cfg), a.usdtPaymentEnabled(slug, cfg)))
 		return
 	}
 	payload := fmt.Sprintf("stars:%d:%s:%d", userID, slug, time.Now().UTC().UnixNano())
@@ -1096,7 +1101,8 @@ func (a *App) startStarsPayment(ctx context.Context, chatID int64, userID int64,
 	})
 	a.logTelegram("SendInvoice(stars)", chatID, 0, payload, nil, err)
 	if err != nil {
-		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), paymentMethodKeyboardOptions(lang, slug, admin, a.giftCardEnabled, a.usdtPaymentEnabled(slug)))
+		cfg := a.paymentConfig(ctx)
+		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), paymentMethodKeyboardOptions(lang, slug, admin, a.giftCardCredentialsConfigured(cfg), a.usdtPaymentEnabled(slug, cfg)))
 	}
 }
 
@@ -1172,9 +1178,10 @@ func (a *App) handleStarsSuccessfulPayment(ctx context.Context, update *models.U
 }
 
 func (a *App) startTONPayment(ctx context.Context, chatID int64, messageID int, userID int64, lang, slug string) {
+	cfg := a.paymentConfig(ctx)
 	plan, ok := a.plans.Get(slug)
-	if !ok || strings.TrimSpace(plan.AmountTON) == "" || strings.TrimSpace(a.cfg.TONReceiveAddress) == "" {
-		a.replaceText(ctx, chatID, messageID, text.Message(lang, text.MessageTONPaymentMissingConfig), paymentMethodKeyboardOptions(lang, slug, true, a.giftCardEnabled, a.usdtPaymentEnabled(slug)))
+	if !ok || strings.TrimSpace(plan.AmountTON) == "" || strings.TrimSpace(cfg.TONReceiveAddress) == "" {
+		a.replaceText(ctx, chatID, messageID, text.Message(lang, text.MessageTONPaymentMissingConfig), paymentMethodKeyboardOptions(lang, slug, true, a.giftCardCredentialsConfigured(cfg), a.usdtPaymentEnabled(slug, cfg)))
 		return
 	}
 	comment, err := paymentflow.NewTONComment(userID)
@@ -1199,10 +1206,11 @@ func (a *App) startTONPayment(ctx context.Context, chatID int64, messageID int, 
 	}
 	log.Printf("[PAYMENT] ton start user=%d plan=%s amount=%s comment=%s", userID, slug, plan.AmountTON, comment)
 	walletURL := "https://t.me/wallet"
-	a.replaceHTMLText(ctx, chatID, messageID, text.Message(lang, text.MessageTONPaymentInstructions, planLabel(lang, slug), plan.AmountTON, html.EscapeString(a.cfg.TONReceiveAddress), html.EscapeString(comment)), tonPaymentKeyboard(lang, walletURL))
+	a.replaceHTMLText(ctx, chatID, messageID, text.Message(lang, text.MessageTONPaymentInstructions, planLabel(lang, slug), plan.AmountTON, html.EscapeString(cfg.TONReceiveAddress), html.EscapeString(comment)), tonPaymentKeyboard(lang, walletURL))
 }
 
 func (a *App) checkTONPayment(ctx context.Context, chatID int64, userID int64, lang string) {
+	cfg := a.paymentConfig(ctx)
 	order, err := a.db.TONOrder(ctx, userID)
 	if err != nil || order.Status != "pending" {
 		a.sendText(ctx, chatID, text.Message(lang, text.MessageTONPaymentExpired), backToMainMenuKeyboard(lang))
@@ -1213,7 +1221,11 @@ func (a *App) checkTONPayment(ctx context.Context, chatID int64, userID int64, l
 		a.sendText(ctx, chatID, text.Message(lang, text.MessageTONPaymentExpired), backToMainMenuKeyboard(lang))
 		return
 	}
-	payment, found, err := a.ton.FindPayment(ctx, a.cfg.TONReceiveAddress, order.AmountTON, order.Comment, createdAt.Add(-5*time.Minute))
+	if !a.usdtCredentialsConfigured(cfg) {
+		a.sendText(ctx, chatID, text.Message(lang, text.MessageTONPaymentMissingConfig), backToMainMenuKeyboard(lang))
+		return
+	}
+	payment, found, err := a.tonClient(cfg).FindPayment(ctx, cfg.TONReceiveAddress, order.AmountTON, order.Comment, createdAt.Add(-5*time.Minute))
 	if err != nil {
 		log.Printf("[PAYMENT] ton check_error user=%d plan=%s amount=%s comment=%s error=%v", userID, order.PlanSlug, order.AmountTON, order.Comment, err)
 		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), tonPaymentKeyboard(lang, ""))
@@ -1241,9 +1253,10 @@ func (a *App) checkTONPayment(ctx context.Context, chatID int64, userID int64, l
 }
 
 func (a *App) startUSDTPayment(ctx context.Context, chatID int64, messageID int, userID int64, lang, slug string) {
+	cfg := a.paymentConfig(ctx)
 	plan, ok := a.plans.Get(slug)
-	if !ok || !a.usdtPaymentEnabled(slug) {
-		a.replaceText(ctx, chatID, messageID, text.Message(lang, text.MessageUSDTPaymentMissingConfig), paymentMethodKeyboardOptions(lang, slug, userID == a.cfg.OwnerID, a.giftCardEnabled, false))
+	if !ok || !a.usdtPaymentEnabled(slug, cfg) {
+		a.replaceText(ctx, chatID, messageID, text.Message(lang, text.MessageUSDTPaymentMissingConfig), paymentMethodKeyboardOptions(lang, slug, userID == a.cfg.OwnerID, a.giftCardCredentialsConfigured(cfg), false))
 		return
 	}
 	comment, err := paymentflow.NewTONComment(userID)
@@ -1260,16 +1273,17 @@ func (a *App) startUSDTPayment(ctx context.Context, chatID int64, messageID int,
 		a.replaceText(ctx, chatID, messageID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
 		return
 	}
-	walletURL, err := paymentflow.USDTTransferURL(a.cfg.TONReceiveAddress, plan.AmountUSDT, comment)
+	walletURL, err := paymentflow.USDTTransferURL(cfg.TONReceiveAddress, plan.AmountUSDT, comment)
 	if err != nil {
 		a.replaceText(ctx, chatID, messageID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
 		return
 	}
 	log.Printf("[PAYMENT] usdt start user=%d plan=%s amount=%s comment=%s", userID, slug, plan.AmountUSDT, comment)
-	a.replaceHTMLText(ctx, chatID, messageID, text.Message(lang, text.MessageUSDTPaymentInstructions, planLabel(lang, slug), plan.AmountUSDT, html.EscapeString(a.cfg.TONReceiveAddress), html.EscapeString(comment)), usdtPaymentKeyboard(lang, walletURL))
+	a.replaceHTMLText(ctx, chatID, messageID, text.Message(lang, text.MessageUSDTPaymentInstructions, planLabel(lang, slug), plan.AmountUSDT, html.EscapeString(cfg.TONReceiveAddress), html.EscapeString(comment)), usdtPaymentKeyboard(lang, walletURL))
 }
 
 func (a *App) checkUSDTPayment(ctx context.Context, chatID int64, userID int64, lang string) {
+	cfg := a.paymentConfig(ctx)
 	order, err := a.db.USDTOrder(ctx, userID)
 	if err != nil || order.Status != "pending" {
 		a.sendText(ctx, chatID, text.Message(lang, text.MessageUSDTPaymentExpired), backToMainMenuKeyboard(lang))
@@ -1280,7 +1294,11 @@ func (a *App) checkUSDTPayment(ctx context.Context, chatID int64, userID int64, 
 		a.sendText(ctx, chatID, text.Message(lang, text.MessageUSDTPaymentExpired), backToMainMenuKeyboard(lang))
 		return
 	}
-	payment, found, err := a.ton.FindUSDTTransfer(ctx, a.cfg.TONReceiveAddress, order.AmountUSDT, order.Comment, createdAt.Add(-5*time.Minute))
+	if !a.usdtCredentialsConfigured(cfg) {
+		a.sendText(ctx, chatID, text.Message(lang, text.MessageUSDTPaymentMissingConfig), backToMainMenuKeyboard(lang))
+		return
+	}
+	payment, found, err := a.tonClient(cfg).FindUSDTTransfer(ctx, cfg.TONReceiveAddress, order.AmountUSDT, order.Comment, createdAt.Add(-5*time.Minute))
 	if err != nil {
 		log.Printf("[PAYMENT] usdt check_error user=%d plan=%s error=%v", userID, order.PlanSlug, err)
 		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), usdtPaymentKeyboard(lang, ""))
@@ -1415,9 +1433,10 @@ func (a *App) handleAdminCallback(ctx context.Context, b *tgbot.Bot, update *mod
 		a.replaceAdminText(ctx, chatID, messageID, a.planSubscriptionOptionsText(lang, slug), planSubscriptionOptionsKeyboard(lang, slug))
 	case strings.HasPrefix(data, "admin:subscription:price:"):
 		slug := strings.TrimPrefix(data, "admin:subscription:price:")
-		if !a.giftCardCredentialsConfigured() {
+		cfg := a.paymentConfig(ctx)
+		if !a.giftCardCredentialsConfigured(cfg) {
 			_ = a.clearAdminPending(ctx, user.ID)
-			a.replaceAdminText(ctx, chatID, messageID, a.giftCardCredentialsMessage(lang), paymentCredentialsKeyboard(lang, a.giftCardCredentialsURL(), slug))
+			a.replacePaymentCredentialsRequired(ctx, chatID, messageID, lang, slug, a.giftCardCredentialsMessage(lang, cfg), a.giftCardCredentialsURL(cfg))
 			break
 		}
 		_ = a.setPendingTextKey(ctx, user.ID, planPriceSettingKey(slug))
@@ -1428,9 +1447,10 @@ func (a *App) handleAdminCallback(ctx context.Context, b *tgbot.Bot, update *mod
 		a.replaceAdminText(ctx, chatID, messageID, text.Message(lang, text.MessageSendPlanStarsPrice), planOptionPromptKeyboard(lang, slug))
 	case strings.HasPrefix(data, "admin:subscription:usdt_price:"):
 		slug := strings.TrimPrefix(data, "admin:subscription:usdt_price:")
-		if !a.usdtCredentialsConfigured() {
+		cfg := a.paymentConfig(ctx)
+		if !a.usdtCredentialsConfigured(cfg) {
 			_ = a.clearAdminPending(ctx, user.ID)
-			a.replaceAdminText(ctx, chatID, messageID, a.telegramWalletCredentialsMessage(lang), paymentCredentialsKeyboard(lang, a.telegramWalletURL(), slug))
+			a.replacePaymentCredentialsRequired(ctx, chatID, messageID, lang, slug, a.telegramWalletCredentialsMessage(lang, cfg), a.telegramWalletURL(cfg))
 			break
 		}
 		_ = a.setPendingTextKey(ctx, user.ID, planSettingKey(slug, "usdt"))
@@ -1523,16 +1543,28 @@ func (a *App) planSubscriptionOptionsText(lang, slug string) string {
 	)
 }
 
-func (a *App) giftCardCredentialsConfigured() bool {
-	return localGiftCardCredentialsConfigured(a.cfg)
+func (a *App) giftCardCredentialsConfigured(config ...Config) bool {
+	cfg := a.cfg
+	if len(config) > 0 {
+		cfg = config[0]
+	}
+	return localGiftCardCredentialsConfigured(cfg)
 }
 
-func (a *App) usdtCredentialsConfigured() bool {
-	return localUSDTCredentialsConfigured(a.cfg)
+func (a *App) usdtCredentialsConfigured(config ...Config) bool {
+	cfg := a.cfg
+	if len(config) > 0 {
+		cfg = config[0]
+	}
+	return localUSDTCredentialsConfigured(cfg)
 }
 
-func (a *App) botPlatformURL(path string) string {
-	base := strings.TrimRight(strings.TrimSpace(a.cfg.BotPlatformBaseURL), "/")
+func (a *App) botPlatformURL(path string, config ...Config) string {
+	cfg := a.cfg
+	if len(config) > 0 {
+		cfg = config[0]
+	}
+	base := strings.TrimRight(strings.TrimSpace(cfg.BotPlatformBaseURL), "/")
 	parsed, err := url.Parse(base)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		base = defaultBotPlatformBaseURL
@@ -1541,32 +1573,52 @@ func (a *App) botPlatformURL(path string) string {
 	return base + path
 }
 
-func (a *App) giftCardCredentialsURL() string {
-	if validHTTPURL(a.cfg.GiftCardCredentialsURL) {
-		return a.cfg.GiftCardCredentialsURL
+func (a *App) giftCardCredentialsURL(config ...Config) string {
+	cfg := a.cfg
+	if len(config) > 0 {
+		cfg = config[0]
 	}
-	return a.botPlatformURL("/account/gift-card-credentials")
+	if validHTTPURL(cfg.GiftCardCredentialsURL) {
+		return cfg.GiftCardCredentialsURL
+	}
+	return a.botPlatformURL("/account/gift-card-credentials", cfg)
 }
 
-func (a *App) telegramWalletURL() string {
-	if validHTTPURL(a.cfg.TelegramWalletURL) {
-		return a.cfg.TelegramWalletURL
+func (a *App) telegramWalletURL(config ...Config) string {
+	cfg := a.cfg
+	if len(config) > 0 {
+		cfg = config[0]
 	}
-	return a.botPlatformURL("/account/telegram-wallets")
+	if validHTTPURL(cfg.TelegramWalletURL) {
+		return cfg.TelegramWalletURL
+	}
+	return a.botPlatformURL("/account/telegram-wallets", cfg)
 }
 
-func (a *App) giftCardCredentialsMessage(lang string) string {
-	if value := strings.TrimSpace(a.cfg.GiftCardCredentialsMessage); value != "" {
+func (a *App) giftCardCredentialsMessage(lang string, config ...Config) string {
+	cfg := a.cfg
+	if len(config) > 0 {
+		cfg = config[0]
+	}
+	if value := strings.TrimSpace(cfg.GiftCardCredentialsMessage); value != "" {
 		return "⚠️ " + strings.TrimPrefix(value, "⚠️ ")
 	}
 	return text.Message(lang, text.MessageGiftCardCredentialsRequired)
 }
 
-func (a *App) telegramWalletCredentialsMessage(lang string) string {
-	if value := strings.TrimSpace(a.cfg.TelegramWalletMessage); value != "" {
+func (a *App) telegramWalletCredentialsMessage(lang string, config ...Config) string {
+	cfg := a.cfg
+	if len(config) > 0 {
+		cfg = config[0]
+	}
+	if value := strings.TrimSpace(cfg.TelegramWalletMessage); value != "" {
 		return "⚠️ " + strings.TrimPrefix(value, "⚠️ ")
 	}
 	return text.Message(lang, text.MessageUSDTCredentialsRequired)
+}
+
+func (a *App) replacePaymentCredentialsRequired(ctx context.Context, chatID int64, messageID int, lang, slug, message, setupURL string) {
+	a.replaceAdminText(ctx, chatID, messageID, message, paymentCredentialsKeyboard(lang, setupURL, slug))
 }
 
 func (a *App) savePendingTextSetting(ctx context.Context, key, value string) error {
@@ -1743,9 +1795,13 @@ func (a *App) planUSDTPrice(slug string) string {
 	}
 }
 
-func (a *App) usdtPaymentEnabled(slug string) bool {
+func (a *App) usdtPaymentEnabled(slug string, config ...Config) bool {
+	cfg := a.cfg
+	if len(config) > 0 {
+		cfg = config[0]
+	}
 	plan, ok := a.plans.Get(slug)
-	return ok && strings.TrimSpace(plan.AmountUSDT) != "" && a.usdtCredentialsConfigured()
+	return ok && strings.TrimSpace(plan.AmountUSDT) != "" && a.usdtCredentialsConfigured(cfg)
 }
 
 func (a *App) planGiftStoreLink(slug string) string {

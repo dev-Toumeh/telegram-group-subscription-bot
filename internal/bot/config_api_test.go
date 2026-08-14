@@ -47,6 +47,19 @@ func TestFetchBotConfigAPI(t *testing.T) {
 	}
 }
 
+func TestFetchBotConfigAPIAcceptsFullEndpoint(t *testing.T) {
+	client := configTestClient(func(request *http.Request) (int, string) {
+		if request.URL.Path != "/v1/bot-config" {
+			t.Errorf("path = %q", request.URL.Path)
+		}
+		return http.StatusOK, `{"version":1}`
+	})
+
+	if _, err := fetchBotConfigAPIWithClient(context.Background(), client, "http://127.0.0.1:8081/v1/bot-config", "token"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestApplyBotConfigAPIOverridesCompleteMethodsIndependently(t *testing.T) {
 	cfg := Config{
 		BinanceAPIKey:         "local-binance-key",
@@ -126,6 +139,43 @@ func TestApplyBotConfigAPIOverridesCompleteTelegramWallet(t *testing.T) {
 
 	if cfg.TONReceiveAddress != "api-wallet" || cfg.TONAPIKey != "api-ton-key" || cfg.TONAPIBaseURL != "https://toncenter.com/api/v3" {
 		t.Fatalf("API wallet config was not applied: %#v", cfg)
+	}
+}
+
+func TestResolveBotConfigAPIFetchesEachTimeWithoutMutatingLocalFallback(t *testing.T) {
+	base := Config{
+		BotConfigAPIURL:       "http://127.0.0.1:8081",
+		BotConfigAPIToken:     "instance-token",
+		BinanceAPIKey:         "local-key",
+		BinanceAPISecret:      "local-secret",
+		BinanceGiftCurrencies: "USDC",
+	}
+	calls := 0
+	fetch := func(context.Context, string, string) (botConfigAPIResponse, error) {
+		calls++
+		gift := &botConfigBinanceResponse{Configured: false}
+		if calls == 1 {
+			gift = &botConfigBinanceResponse{
+				Configured: true, APIKey: "managed-key", APISecret: "managed-secret", Currencies: []string{"USDT"},
+			}
+		}
+		return botConfigAPIResponse{Version: 1, Payments: botConfigPaymentResponse{BinanceGiftCard: gift}}, nil
+	}
+
+	first := resolveBotConfigAPIWithFetcher(context.Background(), base, fetch)
+	second := resolveBotConfigAPIWithFetcher(context.Background(), base, fetch)
+
+	if calls != 2 {
+		t.Fatalf("config fetch calls = %d, want 2", calls)
+	}
+	if first.BinanceAPIKey != "managed-key" || first.BinanceGiftCurrencies != "USDT" {
+		t.Fatalf("first request did not use managed credentials: %#v", first)
+	}
+	if second.BinanceAPIKey != "local-key" || second.BinanceAPISecret != "local-secret" {
+		t.Fatalf("second request did not fall back to local credentials: %#v", second)
+	}
+	if base.BinanceAPIKey != "local-key" || base.BinanceGiftCurrencies != "USDC" {
+		t.Fatalf("base configuration was mutated: %#v", base)
 	}
 }
 

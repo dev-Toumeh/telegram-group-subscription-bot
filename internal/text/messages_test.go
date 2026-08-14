@@ -58,3 +58,12 @@ func TestCredentialMessagesExplainAssignmentWithoutFakeUsername(t *testing.T) {
 		}
 	}
 }
+
+func TestMissingPaymentCredentialMessagesAreMethodSpecific(t *testing.T) {
+	if message := Message("en", MessageGiftCardPaymentMissingConfig); !strings.Contains(message, "Gift Card") {
+		t.Fatalf("gift-card unavailable message = %q", message)
+	}
+	if message := Message("en", MessageUSDTPaymentMissingConfig); !strings.Contains(message, "USDT") {
+		t.Fatalf("USDT unavailable message = %q", message)
+	}
+}

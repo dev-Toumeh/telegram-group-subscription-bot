@@ -96,6 +96,7 @@ const (
 	MessageUSDTPaymentMissingConfig      Key = "message_usdt_payment_missing_config"
 	MessageUSDTPaymentNotFound           Key = "message_usdt_payment_not_found"
 	MessageUSDTPaymentExpired            Key = "message_usdt_payment_expired"
+	MessageGiftCardPaymentMissingConfig  Key = "message_gift_card_payment_missing_config"
 	MessageStarsPaymentMissingConfig     Key = "message_stars_payment_missing_config"
 	MessageStarsInvoiceTitle             Key = "message_stars_invoice_title"
 	MessageStarsInvoiceDescription       Key = "message_stars_invoice_description"
@@ -719,8 +720,11 @@ var messages = map[Key]map[Lang]string{
 		AR: "💵 الدفع بـ USDT على TON\n\nالخطة: %s\nالمبلغ: %s USDT\n\nأرسل USDT على شبكة TON إلى:\n<code>%s</code>\n\nتعليق الدفع:\n<code>%s</code>\n\nبعد إتمام الدفع اضغط زر التحقق من الدفع.", DE: "💵 USDT-Zahlung über TON\n\nPlan: %s\nBetrag: %s USDT\n\nSende USDT über TON an:\n<code>%s</code>\n\nZahlungskommentar:\n<code>%s</code>\n\nDrücke danach auf Zahlung prüfen.", EN: "💵 USDT payment on TON\n\nPlan: %s\nAmount: %s USDT\n\nSend USDT on the TON network to:\n<code>%s</code>\n\nPayment comment:\n<code>%s</code>\n\nAfter paying, press Check Payment.", ES: "💵 Pago USDT en TON\n\nPlan: %s\nImporte: %s USDT\n\nEnvía USDT por la red TON a:\n<code>%s</code>\n\nComentario:\n<code>%s</code>\n\nDespués pulsa Comprobar pago.", FR: "💵 Paiement USDT sur TON\n\nFormule : %s\nMontant : %s USDT\n\nEnvoyez USDT sur le réseau TON à :\n<code>%s</code>\n\nCommentaire :\n<code>%s</code>\n\nEnsuite, appuyez sur Vérifier le paiement.",
 	},
 	MessageUSDTPaymentMissingConfig: {AR: "الدفع بـ USDT غير متاح حالياً.", DE: "USDT-Zahlung ist derzeit nicht verfügbar.", EN: "USDT payment is not available right now.", ES: "El pago con USDT no está disponible.", FR: "Le paiement USDT n'est pas disponible."},
-	MessageUSDTPaymentNotFound:      {AR: "لم يتم العثور على دفع USDT بعد. تأكد من المبلغ والتعليق ثم حاول مجدداً.", DE: "Die USDT-Zahlung wurde noch nicht gefunden. Prüfe Betrag und Kommentar.", EN: "The USDT payment was not found yet. Check the amount and payment comment, then try again.", ES: "Aún no se encontró el pago USDT. Comprueba importe y comentario.", FR: "Le paiement USDT n'a pas encore été trouvé. Vérifiez le montant et le commentaire."},
-	MessageUSDTPaymentExpired:       {AR: "انتهت صلاحية طلب الدفع بـ USDT. اختر الخطة مرة أخرى.", DE: "Diese USDT-Zahlungsanforderung ist abgelaufen. Wähle den Plan erneut.", EN: "This USDT payment request expired. Choose the plan again.", ES: "Esta solicitud de pago USDT venció. Elige el plan de nuevo.", FR: "Cette demande de paiement USDT a expiré. Choisissez à nouveau l'abonnement."},
+	MessageGiftCardPaymentMissingConfig: {
+		AR: "الدفع ببطاقة الهدايا غير متاح حالياً.", DE: "Geschenkkartenzahlung ist derzeit nicht verfügbar.", EN: "Gift Card payment is not available right now.", ES: "El pago con tarjeta regalo no está disponible en este momento.", FR: "Le paiement par carte cadeau n'est pas disponible actuellement.",
+	},
+	MessageUSDTPaymentNotFound: {AR: "لم يتم العثور على دفع USDT بعد. تأكد من المبلغ والتعليق ثم حاول مجدداً.", DE: "Die USDT-Zahlung wurde noch nicht gefunden. Prüfe Betrag und Kommentar.", EN: "The USDT payment was not found yet. Check the amount and payment comment, then try again.", ES: "Aún no se encontró el pago USDT. Comprueba importe y comentario.", FR: "Le paiement USDT n'a pas encore été trouvé. Vérifiez le montant et le commentaire."},
+	MessageUSDTPaymentExpired:  {AR: "انتهت صلاحية طلب الدفع بـ USDT. اختر الخطة مرة أخرى.", DE: "Diese USDT-Zahlungsanforderung ist abgelaufen. Wähle den Plan erneut.", EN: "This USDT payment request expired. Choose the plan again.", ES: "Esta solicitud de pago USDT venció. Elige el plan de nuevo.", FR: "Cette demande de paiement USDT a expiré. Choisissez à nouveau l'abonnement."},
 	MessageStarsPaymentMissingConfig: {
 		AR: "الدفع بنجوم تيليجرام غير متاح حالياً. حاول طريقة بطاقة الهدية.",
 		DE: "Zahlung mit Telegram Stars ist derzeit nicht verfügbar. Nutze bitte die Geschenkkarte.",

@@ -63,24 +63,31 @@ type botConfigWalletResponse struct {
 	APIBaseURL                string `json:"api_base_url"`
 }
 
-func loadBotConfigAPI(ctx context.Context, cfg *Config) {
+func resolveBotConfigAPI(ctx context.Context, base Config) Config {
+	return resolveBotConfigAPIWithFetcher(ctx, base, fetchBotConfigAPI)
+}
+
+type botConfigFetcher func(context.Context, string, string) (botConfigAPIResponse, error)
+
+func resolveBotConfigAPIWithFetcher(ctx context.Context, base Config, fetch botConfigFetcher) Config {
+	cfg := base
 	apiURL := strings.TrimSpace(cfg.BotConfigAPIURL)
 	token := strings.TrimSpace(cfg.BotConfigAPIToken)
 	if apiURL == "" && token == "" {
-		log.Printf("[BOT_CONFIG] api_not_configured using_local_payment_credentials=true")
-		return
+		return cfg
 	}
 	if apiURL == "" || token == "" {
 		log.Printf("[BOT_CONFIG] invalid_bootstrap_config using_local_payment_credentials=true")
-		return
+		return cfg
 	}
 
-	result, err := fetchBotConfigAPI(ctx, apiURL, token)
+	result, err := fetch(ctx, apiURL, token)
 	if err != nil {
 		log.Printf("[BOT_CONFIG] request_failed using_local_payment_credentials=true error=%v", err)
-		return
+		return cfg
 	}
-	applyBotConfigAPI(cfg, result)
+	applyBotConfigAPI(&cfg, result)
+	return cfg
 }
 
 func fetchBotConfigAPI(ctx context.Context, baseURL, token string) (botConfigAPIResponse, error) {
@@ -94,8 +101,8 @@ func fetchBotConfigAPI(ctx context.Context, baseURL, token string) (botConfigAPI
 }
 
 func fetchBotConfigAPIWithClient(ctx context.Context, client *http.Client, baseURL, token string) (botConfigAPIResponse, error) {
-	endpoint, err := url.Parse(strings.TrimRight(strings.TrimSpace(baseURL), "/") + "/v1/bot-config")
-	if err != nil || endpoint.Scheme != "http" || endpoint.Host == "" || !isLoopbackHost(endpoint.Hostname()) {
+	endpoint, err := botConfigEndpoint(baseURL)
+	if err != nil {
 		return botConfigAPIResponse{}, fmt.Errorf("invalid API URL")
 	}
 
@@ -133,6 +140,23 @@ func fetchBotConfigAPIWithClient(ctx context.Context, client *http.Client, baseU
 		return botConfigAPIResponse{}, fmt.Errorf("unsupported response version %d", result.Version)
 	}
 	return result, nil
+}
+
+func botConfigEndpoint(value string) (*url.URL, error) {
+	endpoint, err := url.Parse(strings.TrimSpace(value))
+	if err != nil || endpoint.Scheme != "http" || endpoint.Host == "" || !isLoopbackHost(endpoint.Hostname()) || endpoint.RawQuery != "" || endpoint.Fragment != "" {
+		return nil, fmt.Errorf("invalid API URL")
+	}
+
+	switch strings.TrimRight(endpoint.Path, "/") {
+	case "":
+		endpoint.Path = "/v1/bot-config"
+	case "/v1/bot-config":
+		endpoint.Path = "/v1/bot-config"
+	default:
+		return nil, fmt.Errorf("invalid API URL path")
+	}
+	return endpoint, nil
 }
 
 func isLoopbackHost(host string) bool {
