@@ -189,9 +189,7 @@ group-subscription-bot/
 ├── data/
 │   └── database.db
 └── logs/
-    ├── bot.log
-    ├── important.log
-    └── debug.log
+	└── application.log
 ```
 
 ### Run with systemd
@@ -215,8 +213,8 @@ Restart=always
 RestartSec=5
 KillSignal=SIGINT
 TimeoutStopSec=20
-StandardOutput=journal
-StandardError=journal
+StandardOutput=append:<APP_DIR>/logs/application.log
+StandardError=append:<APP_DIR>/logs/application.log
 
 [Install]
 WantedBy=multi-user.target
@@ -238,7 +236,7 @@ systemctl status group-subscription-bot.service
 Follow the application logs:
 
 ```bash
-journalctl -u group-subscription-bot.service -f
+tail -f <APP_DIR>/logs/application.log
 ```
 
 Restart the service after installing a newly compiled executable:

@@ -15,8 +15,8 @@ diagnosing a problem; it also enables verbose Telegram and payment diagnostics.
 Production defaults to `json` when `LOG_FORMAT` is empty and
 `APP_ENV=production`.
 
-Logs are written to standard output and `logs/important.log`. When
-`LOG_LEVEL=debug`, the bot also creates `logs/debug.log`.
+The bot writes logs only to standard output. The process manager is responsible
+for capturing that output in the instance `logs/application.log` file.
 
 Errors include an event, component, reason, and source location. Process panics
 are recovered and logged before exit. Full panic stacks are included only at

@@ -2,12 +2,12 @@ package logging
 
 import (
 	"bytes"
-	"context"
 	"errors"
+	"log"
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestStructuredLoggerRedactsSecrets(t *testing.T) {
@@ -67,19 +67,27 @@ func TestLoggerFiltersBelowConfiguredLevel(t *testing.T) {
 	}
 }
 
-func TestMultiHandlerRoutesByLevel(t *testing.T) {
-	var infoOutput bytes.Buffer
-	var debugOutput bytes.Buffer
-	handler := multiHandler{handlers: []slog.Handler{
-		newHandler(&infoOutput, slog.LevelInfo, formatJSON, secretRedactor{}),
-		newHandler(&debugOutput, slog.LevelDebug, formatJSON, secretRedactor{}),
-	}}
-	record := slog.NewRecord(time.Now(), slog.LevelDebug, "debug event", 0)
-	if err := handler.Handle(context.Background(), record); err != nil {
+func TestConfigureDoesNotCreateLogFiles(t *testing.T) {
+	originalDirectory, err := os.Getwd()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if infoOutput.Len() != 0 || !strings.Contains(debugOutput.String(), "debug event") {
-		t.Fatalf("unexpected routing: info=%q debug=%q", infoOutput.String(), debugOutput.String())
+	if err := os.Chdir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(originalDirectory) })
+	t.Setenv("LOG_LEVEL", "info")
+	t.Setenv("LOG_FORMAT", "json")
+	original := slog.Default()
+	t.Cleanup(func() {
+		slog.SetDefault(original)
+		log.SetOutput(os.Stderr)
+	})
+	if err := Configure("test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat("logs"); !os.IsNotExist(err) {
+		t.Fatalf("logger created a logs directory: %v", err)
 	}
 }
 

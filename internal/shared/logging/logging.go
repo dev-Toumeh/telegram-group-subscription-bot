@@ -41,26 +41,8 @@ func Configure(service string) error {
 	if service == "" {
 		return errors.New("log service name is required")
 	}
-	if err := os.MkdirAll("logs", 0o755); err != nil {
-		return fmt.Errorf("create log directory: %w", err)
-	}
-
 	redactor := newRedactor()
-	handlers := []slog.Handler{newHandler(os.Stdout, level, format, redactor)}
-	importantLog, err := os.OpenFile("logs/important.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
-	if err != nil {
-		return fmt.Errorf("open important log: %w", err)
-	}
-	handlers = append(handlers, newHandler(importantLog, slog.LevelInfo, format, redactor))
-	if DebugEnabled() {
-		debugLog, openErr := os.OpenFile("logs/debug.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
-		if openErr != nil {
-			return fmt.Errorf("open debug log: %w", openErr)
-		}
-		handlers = append(handlers, newHandler(debugLog, slog.LevelDebug, format, redactor))
-	}
-
-	logger := slog.New(multiHandler{handlers: handlers}).With("service", service)
+	logger := slog.New(newHandler(os.Stdout, level, format, redactor)).With("service", service)
 	if environment := strings.TrimSpace(os.Getenv("APP_ENV")); environment != "" {
 		logger = logger.With("environment", environment)
 	}
@@ -76,45 +58,6 @@ func newHandler(output io.Writer, level slog.Level, format string, redactor secr
 		return slog.NewJSONHandler(output, options)
 	}
 	return slog.NewTextHandler(output, options)
-}
-
-type multiHandler struct {
-	handlers []slog.Handler
-}
-
-func (handler multiHandler) Enabled(ctx context.Context, level slog.Level) bool {
-	for _, candidate := range handler.handlers {
-		if candidate.Enabled(ctx, level) {
-			return true
-		}
-	}
-	return false
-}
-
-func (handler multiHandler) Handle(ctx context.Context, record slog.Record) error {
-	var result error
-	for _, candidate := range handler.handlers {
-		if candidate.Enabled(ctx, record.Level) {
-			result = errors.Join(result, candidate.Handle(ctx, record.Clone()))
-		}
-	}
-	return result
-}
-
-func (handler multiHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	children := make([]slog.Handler, 0, len(handler.handlers))
-	for _, candidate := range handler.handlers {
-		children = append(children, candidate.WithAttrs(attrs))
-	}
-	return multiHandler{handlers: children}
-}
-
-func (handler multiHandler) WithGroup(name string) slog.Handler {
-	children := make([]slog.Handler, 0, len(handler.handlers))
-	for _, candidate := range handler.handlers {
-		children = append(children, candidate.WithGroup(name))
-	}
-	return multiHandler{handlers: children}
 }
 
 type legacyWriter struct{}
