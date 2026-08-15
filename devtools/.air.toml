@@ -18,6 +18,7 @@ kill_delay = "1s"
 
 [log]
 time = true
+main_only = true
 
 [misc]
 clean_on_exit = true

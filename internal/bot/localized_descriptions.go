@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 
+	applogging "wiki-subscription/internal/shared/logging"
 	"wiki-subscription/internal/text"
 )
 
@@ -43,7 +43,7 @@ func (a *App) saveLocalizedDescription(ctx context.Context, key, source string) 
 
 		result, err := a.translator.Translate(translationCtx, source, text.SupportedLanguageCodes())
 		if err != nil {
-			log.Printf("[TRANSLATION] fallback_to_source key=%s error=%v", key, err)
+			applogging.Eventf("[TRANSLATION] fallback_to_source key=%s error=%v", key, err)
 		} else {
 			detectedLanguage = result.DetectedLanguage
 			for _, lang := range text.SupportedLanguageCodes() {
@@ -57,7 +57,7 @@ func (a *App) saveLocalizedDescription(ctx context.Context, key, source string) 
 			}
 		}
 	} else {
-		log.Printf("[TRANSLATION] fallback_to_source key=%s reason=translator_unavailable", key)
+		applogging.Eventf("[TRANSLATION] fallback_to_source key=%s reason=translator_unavailable", key)
 	}
 	return a.db.SetLocalizedSetting(ctx, key, source, detectedLanguage, values)
 }
@@ -85,7 +85,7 @@ func (a *App) migrateLocalizedDescriptions(ctx context.Context) error {
 			failures = append(failures, fmt.Sprintf("%s: %v", key, err))
 			continue
 		}
-		log.Printf("[TRANSLATION] migrated key=%s", key)
+		applogging.Eventf("[TRANSLATION] migrated key=%s", key)
 	}
 	if len(failures) > 0 {
 		return errors.New(strings.Join(failures, "; "))

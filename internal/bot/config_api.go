@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	applogging "wiki-subscription/internal/shared/logging"
 )
 
 const (
@@ -77,13 +78,13 @@ func resolveBotConfigAPIWithFetcher(ctx context.Context, base Config, fetch botC
 		return cfg
 	}
 	if apiURL == "" || token == "" {
-		log.Printf("[BOT_CONFIG] invalid_bootstrap_config using_local_payment_credentials=true")
+		applogging.Eventf("[BOT_CONFIG] invalid_bootstrap_config using_local_payment_credentials=true")
 		return cfg
 	}
 
 	result, err := fetch(ctx, apiURL, token)
 	if err != nil {
-		log.Printf("[BOT_CONFIG] request_failed using_local_payment_credentials=true error=%v", err)
+		applogging.Eventf("[BOT_CONFIG] request_failed using_local_payment_credentials=true error=%v", err)
 		return cfg
 	}
 	applyBotConfigAPI(&cfg, result)
@@ -171,19 +172,19 @@ func applyBotConfigAPI(cfg *Config, result botConfigAPIResponse) {
 	applyPlatformLinks(cfg, result.Platform)
 
 	if gift := result.Payments.BinanceGiftCard; gift == nil {
-		log.Printf("[BOT_CONFIG] gift_card_response_missing using_local_credentials=true")
+		applogging.Eventf("[BOT_CONFIG] gift_card_response_missing using_local_credentials=true")
 	} else if gift.Configured {
 		currencies := normalizedConfigCurrencies(gift.Currencies)
 		if strings.TrimSpace(gift.APIKey) == "" || strings.TrimSpace(gift.APISecret) == "" || currencies == "" {
-			log.Printf("[BOT_CONFIG] gift_card_response_incomplete using_local_credentials=true")
+			applogging.Eventf("[BOT_CONFIG] gift_card_response_incomplete using_local_credentials=true")
 		} else {
 			cfg.BinanceAPIKey = strings.TrimSpace(gift.APIKey)
 			cfg.BinanceAPISecret = strings.TrimSpace(gift.APISecret)
 			cfg.BinanceGiftCurrencies = currencies
-			log.Printf("[BOT_CONFIG] gift_card_source=api configured=true")
+			applogging.Eventf("[BOT_CONFIG] gift_card_source=api configured=true")
 		}
 	} else {
-		log.Printf("[BOT_CONFIG] gift_card_source=local api_configured=false local_configured=%v", localGiftCardCredentialsConfigured(*cfg))
+		applogging.Eventf("[BOT_CONFIG] gift_card_source=local api_configured=false local_configured=%v", localGiftCardCredentialsConfigured(*cfg))
 	}
 	if gift := result.Payments.BinanceGiftCard; gift != nil {
 		if validHTTPURL(gift.SetupURL) {
@@ -195,18 +196,18 @@ func applyBotConfigAPI(cfg *Config, result botConfigAPIResponse) {
 	}
 
 	if wallet := result.Payments.TelegramWallet; wallet == nil {
-		log.Printf("[BOT_CONFIG] telegram_wallet_response_missing using_local_credentials=true")
+		applogging.Eventf("[BOT_CONFIG] telegram_wallet_response_missing using_local_credentials=true")
 	} else if wallet.Configured {
 		if strings.TrimSpace(wallet.ReceiveAddress) == "" || strings.TrimSpace(wallet.APIKey) == "" || !validHTTPURL(wallet.APIBaseURL) {
-			log.Printf("[BOT_CONFIG] telegram_wallet_response_incomplete using_local_credentials=true")
+			applogging.Eventf("[BOT_CONFIG] telegram_wallet_response_incomplete using_local_credentials=true")
 		} else {
 			cfg.TONReceiveAddress = strings.TrimSpace(wallet.ReceiveAddress)
 			cfg.TONAPIKey = strings.TrimSpace(wallet.APIKey)
 			cfg.TONAPIBaseURL = strings.TrimRight(strings.TrimSpace(wallet.APIBaseURL), "/")
-			log.Printf("[BOT_CONFIG] telegram_wallet_source=api configured=true")
+			applogging.Eventf("[BOT_CONFIG] telegram_wallet_source=api configured=true")
 		}
 	} else {
-		log.Printf("[BOT_CONFIG] telegram_wallet_source=local api_configured=false local_configured=%v", localUSDTCredentialsConfigured(*cfg))
+		applogging.Eventf("[BOT_CONFIG] telegram_wallet_source=local api_configured=false local_configured=%v", localUSDTCredentialsConfigured(*cfg))
 	}
 	if wallet := result.Payments.TelegramWallet; wallet != nil {
 		if validHTTPURL(wallet.SetupURL) {
@@ -225,12 +226,12 @@ func applyPlatformLinks(cfg *Config, platform botConfigPlatformResponse) {
 	if validHTTPURL(platform.GiftCardCredentialsURL) {
 		cfg.GiftCardCredentialsURL = strings.TrimSpace(platform.GiftCardCredentialsURL)
 	} else {
-		log.Printf("[BOT_CONFIG] gift_card_credentials_url_invalid using_local_url=true")
+		applogging.Eventf("[BOT_CONFIG] gift_card_credentials_url_invalid using_local_url=true")
 	}
 	if validHTTPURL(platform.TelegramWalletURL) {
 		cfg.TelegramWalletURL = strings.TrimSpace(platform.TelegramWalletURL)
 	} else {
-		log.Printf("[BOT_CONFIG] telegram_wallet_url_invalid using_local_url=true")
+		applogging.Eventf("[BOT_CONFIG] telegram_wallet_url_invalid using_local_url=true")
 	}
 }
 

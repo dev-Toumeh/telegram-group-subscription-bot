@@ -2,10 +2,11 @@ package bot
 
 import (
 	"fmt"
-	"log"
 	"strings"
 
 	"github.com/go-telegram/bot/models"
+
+	applogging "wiki-subscription/internal/shared/logging"
 )
 
 func (a *App) logIncomingMessage(update *models.Update) {
@@ -28,7 +29,7 @@ func (a *App) logIncomingMessage(update *models.Update) {
 		kind = "photo"
 		value = message.Photo[len(message.Photo)-1].FileID
 	}
-	log.Printf("[TELEGRAM] incoming update_id=%d chat=%d user=%d username=%s kind=%s text=%q", update.ID, message.Chat.ID, fromID, username, kind, value)
+	applogging.Eventf("[TELEGRAM] incoming update_id=%d chat=%d user=%d username=%s kind=%s text=%q", update.ID, message.Chat.ID, fromID, username, kind, value)
 }
 
 func (a *App) logCallback(update *models.Update, handler string) {
@@ -42,7 +43,7 @@ func (a *App) logCallback(update *models.Update, handler string) {
 		chatID = query.Message.Message.Chat.ID
 		messageID = query.Message.Message.ID
 	}
-	log.Printf("[TELEGRAM] callback handler=%s update_id=%d callback_id=%s chat=%d message=%d user=%d username=%s data=%q", handler, update.ID, query.ID, chatID, messageID, query.From.ID, query.From.Username, query.Data)
+	applogging.Eventf("[TELEGRAM] callback handler=%s update_id=%d callback_id=%s chat=%d message=%d user=%d username=%s data=%q", handler, update.ID, query.ID, chatID, messageID, query.From.ID, query.From.Username, query.Data)
 }
 
 func (a *App) logTelegram(method string, chatID int64, messageID int, text string, markup models.ReplyMarkup, err error) {
@@ -53,7 +54,7 @@ func (a *App) logTelegram(method string, chatID int64, messageID int, text strin
 	if err != nil {
 		status = "error"
 	}
-	log.Printf("[TELEGRAM] outgoing method=%s status=%s chat=%d message=%d text=%q markup=%s error=%v", method, status, chatID, messageID, text, markupSummary(markup), err)
+	applogging.Eventf("[TELEGRAM] outgoing method=%s status=%s chat=%d message=%d text=%q markup=%s error=%v", method, status, chatID, messageID, text, markupSummary(markup), err)
 }
 
 func (a *App) logCallbackAnswer(method string, callbackID string, text string, err error) {
@@ -64,7 +65,7 @@ func (a *App) logCallbackAnswer(method string, callbackID string, text string, e
 	if err != nil {
 		status = "error"
 	}
-	log.Printf("[TELEGRAM] outgoing method=%s status=%s callback_id=%s text=%q error=%v", method, status, callbackID, text, err)
+	applogging.Eventf("[TELEGRAM] outgoing method=%s status=%s callback_id=%s text=%q error=%v", method, status, callbackID, text, err)
 }
 
 func markupSummary(markup models.ReplyMarkup) string {

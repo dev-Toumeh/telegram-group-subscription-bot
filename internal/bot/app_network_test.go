@@ -1,10 +1,8 @@
 package bot
 
 import (
-	"bytes"
 	"context"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 )
@@ -27,31 +25,6 @@ func TestNewTelegramHTTPClientUsesIPv4Transport(t *testing.T) {
 	defer cancel()
 	if _, err := transport.DialContext(ctx, "tcp", "[::1]:443"); err == nil {
 		t.Fatal("IPv6 dial unexpectedly succeeded")
-	}
-}
-
-func TestSecretRedactingWriter(t *testing.T) {
-	const token = "123456:secret-token"
-	var output bytes.Buffer
-	w := &secretRedactingWriter{
-		out:         &output,
-		secret:      token,
-		replacement: "<BOT_TOKEN>",
-	}
-	input := "request failed: https://api.telegram.org/bot" + token + "/getUpdates\n"
-
-	written, err := w.Write([]byte(input))
-	if err != nil {
-		t.Fatalf("Write() error = %v", err)
-	}
-	if written != len(input) {
-		t.Fatalf("Write() bytes = %d, want %d", written, len(input))
-	}
-	if strings.Contains(output.String(), token) {
-		t.Fatalf("output contains token: %q", output.String())
-	}
-	if !strings.Contains(output.String(), "<BOT_TOKEN>") {
-		t.Fatalf("output = %q, want replacement", output.String())
 	}
 }
 

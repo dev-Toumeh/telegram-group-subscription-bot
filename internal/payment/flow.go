@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +11,7 @@ import (
 	tgbot "github.com/go-telegram/bot"
 
 	"wiki-subscription/internal/db"
+	applogging "wiki-subscription/internal/shared/logging"
 	"wiki-subscription/internal/subscription"
 )
 
@@ -83,15 +83,15 @@ func (s *FlowService) SetAllowedTokens(value string) {
 func (s *FlowService) Start(ctx context.Context, userID int64, planSlug string) (subscription.Plan, error) {
 	plan, ok := s.plans.Get(planSlug)
 	if !ok {
-		log.Printf("[PAYMENT] start user=%d plan=%s error=unknown_plan", userID, planSlug)
+		applogging.Eventf("[PAYMENT] start user=%d plan=%s error=unknown_plan", userID, planSlug)
 		return subscription.Plan{}, fmt.Errorf("unknown plan")
 	}
 	if strings.TrimSpace(plan.AmountUSDC) == "" {
-		log.Printf("[PAYMENT] start user=%d plan=%s error=plan_amount_missing", userID, planSlug)
+		applogging.Eventf("[PAYMENT] start user=%d plan=%s error=plan_amount_missing", userID, planSlug)
 		return subscription.Plan{}, fmt.Errorf("plan amount missing")
 	}
 
-	log.Printf("[PAYMENT] start user=%d plan=%s amount=%s status=awaiting_reference", userID, planSlug, plan.AmountUSDC)
+	applogging.Eventf("[PAYMENT] start user=%d plan=%s amount=%s status=awaiting_reference", userID, planSlug, plan.AmountUSDC)
 	err := s.db.SavePaymentAttempt(ctx, db.PaymentAttempt{
 		UserID:   userID,
 		PlanSlug: planSlug,
@@ -118,33 +118,33 @@ func (s *FlowService) HandleReference(ctx context.Context, userID int64, referen
 	if err != nil {
 		normalizedInput := NormalizeGiftCode(referenceNo)
 		if result, ok, cacheErr := s.cachedVerificationResult(ctx, normalizedInput); ok {
-			log.Printf("[PAYMENT] verify cache_hit user=%d plan=%s reference=%s valid=%v token=%s amount=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedInput), result.Valid, result.Token, result.Amount, cacheErr)
+			applogging.Eventf("[PAYMENT] verify cache_hit user=%d plan=%s reference=%s valid=%v token=%s amount=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedInput), result.Valid, result.Token, result.Amount, cacheErr)
 			return plan, result, cacheErr
 		}
-		log.Printf("[PAYMENT] verify local_reject user=%d plan=%s input=%s error=%v", userID, attempt.PlanSlug, maskCode(referenceNo), err)
+		applogging.Eventf("[PAYMENT] verify local_reject user=%d plan=%s input=%s error=%v", userID, attempt.PlanSlug, maskCode(referenceNo), err)
 		_ = s.cacheVerificationResult(ctx, normalizedInput, "invalid_pattern", VerifyResult{}, err.Error())
 		if limitErr := s.recordInvalidInput(ctx, userID); limitErr != nil {
-			log.Printf("[PAYMENT] verify invalid_limit user=%d plan=%s error=%v", userID, attempt.PlanSlug, limitErr)
+			applogging.Eventf("[PAYMENT] verify invalid_limit user=%d plan=%s error=%v", userID, attempt.PlanSlug, limitErr)
 			return plan, VerifyResult{}, limitErr
 		}
 		return plan, VerifyResult{}, err
 	}
 	if result, ok, err := s.cachedVerificationResult(ctx, normalizedReference); ok {
-		log.Printf("[PAYMENT] verify cache_hit user=%d plan=%s reference=%s valid=%v token=%s amount=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedReference), result.Valid, result.Token, result.Amount, err)
+		applogging.Eventf("[PAYMENT] verify cache_hit user=%d plan=%s reference=%s valid=%v token=%s amount=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedReference), result.Valid, result.Token, result.Amount, err)
 		if err != nil {
 			return plan, result, err
 		}
 		return s.applyVerificationResult(ctx, userID, attempt, plan, normalizedReference, result)
 	}
 	if err := s.ensureVerifyAllowed(ctx, userID); err != nil {
-		log.Printf("[PAYMENT] verify blocked user=%d plan=%s reference=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedReference), err)
+		applogging.Eventf("[PAYMENT] verify blocked user=%d plan=%s reference=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedReference), err)
 		return plan, VerifyResult{}, err
 	}
 
-	log.Printf("[PAYMENT] verify binance_call user=%d plan=%s reference=%s", userID, attempt.PlanSlug, maskCode(normalizedReference))
+	applogging.Eventf("[PAYMENT] verify binance_call user=%d plan=%s reference=%s", userID, attempt.PlanSlug, maskCode(normalizedReference))
 	result, err := s.binance.Verify(ctx, normalizedReference)
 	if err != nil {
-		log.Printf("[PAYMENT] verify binance_error user=%d plan=%s reference=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedReference), err)
+		applogging.Eventf("[PAYMENT] verify binance_error user=%d plan=%s reference=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedReference), err)
 		_ = s.db.RecordVerifyFailure(ctx, userID)
 		s.cacheBinanceFailure(ctx, normalizedReference, "verification", "invalid", err)
 		_ = s.db.SavePaymentAttempt(ctx, db.PaymentAttempt{
@@ -157,12 +157,12 @@ func (s *FlowService) HandleReference(ctx context.Context, userID int64, referen
 		return plan, VerifyResult{}, err
 	}
 	if !result.Valid {
-		log.Printf("[PAYMENT] verify invalid_result user=%d plan=%s reference=%s token=%s amount=%s", userID, attempt.PlanSlug, maskCode(normalizedReference), result.Token, result.Amount)
+		applogging.Eventf("[PAYMENT] verify invalid_result user=%d plan=%s reference=%s token=%s amount=%s", userID, attempt.PlanSlug, maskCode(normalizedReference), result.Token, result.Amount)
 		_ = s.db.RecordVerifyFailure(ctx, userID)
 		_ = s.cacheVerificationResult(ctx, normalizedReference, "invalid", result, "")
 		return plan, result, ErrInvalidReference
 	}
-	log.Printf("[PAYMENT] verify valid_result user=%d plan=%s reference=%s token=%s amount=%s", userID, attempt.PlanSlug, maskCode(normalizedReference), result.Token, result.Amount)
+	applogging.Eventf("[PAYMENT] verify valid_result user=%d plan=%s reference=%s token=%s amount=%s", userID, attempt.PlanSlug, maskCode(normalizedReference), result.Token, result.Amount)
 	_ = s.cacheVerificationResult(ctx, normalizedReference, "valid", result, "")
 	return s.applyVerificationResult(ctx, userID, attempt, plan, normalizedReference, result)
 }
@@ -197,33 +197,33 @@ func (s *FlowService) HandleVerificationCode(ctx context.Context, userID int64, 
 	if err != nil {
 		normalizedInput := NormalizeGiftCode(verificationCode)
 		if result, ok, cacheErr := s.cachedVerificationResult(ctx, normalizedInput); ok {
-			log.Printf("[PAYMENT] verify cache_hit user=%d plan=%s reference=%s valid=%v token=%s amount=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedInput), result.Valid, result.Token, result.Amount, cacheErr)
+			applogging.Eventf("[PAYMENT] verify cache_hit user=%d plan=%s reference=%s valid=%v token=%s amount=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedInput), result.Valid, result.Token, result.Amount, cacheErr)
 			return plan, result, cacheErr
 		}
-		log.Printf("[PAYMENT] verify local_reject user=%d plan=%s input=%s error=%v", userID, attempt.PlanSlug, maskCode(verificationCode), err)
+		applogging.Eventf("[PAYMENT] verify local_reject user=%d plan=%s input=%s error=%v", userID, attempt.PlanSlug, maskCode(verificationCode), err)
 		_ = s.cacheVerificationResult(ctx, normalizedInput, "invalid_pattern", VerifyResult{}, err.Error())
 		if limitErr := s.recordInvalidInput(ctx, userID); limitErr != nil {
-			log.Printf("[PAYMENT] verify invalid_limit user=%d plan=%s error=%v", userID, attempt.PlanSlug, limitErr)
+			applogging.Eventf("[PAYMENT] verify invalid_limit user=%d plan=%s error=%v", userID, attempt.PlanSlug, limitErr)
 			return plan, VerifyResult{}, limitErr
 		}
 		return plan, VerifyResult{}, err
 	}
 	if result, ok, err := s.cachedVerificationResult(ctx, normalizedCode); ok {
-		log.Printf("[PAYMENT] verify cache_hit user=%d plan=%s reference=%s valid=%v token=%s amount=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), result.Valid, result.Token, result.Amount, err)
+		applogging.Eventf("[PAYMENT] verify cache_hit user=%d plan=%s reference=%s valid=%v token=%s amount=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), result.Valid, result.Token, result.Amount, err)
 		if err != nil {
 			return plan, result, err
 		}
 		return s.applyVerificationResult(ctx, userID, attempt, plan, normalizedCode, result)
 	}
 	if err := s.ensureVerifyAllowed(ctx, userID); err != nil {
-		log.Printf("[PAYMENT] verify blocked user=%d plan=%s reference=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
+		applogging.Eventf("[PAYMENT] verify blocked user=%d plan=%s reference=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
 		return plan, VerifyResult{}, err
 	}
 
-	log.Printf("[PAYMENT] verify binance_call user=%d plan=%s reference=%s", userID, attempt.PlanSlug, maskCode(normalizedCode))
+	applogging.Eventf("[PAYMENT] verify binance_call user=%d plan=%s reference=%s", userID, attempt.PlanSlug, maskCode(normalizedCode))
 	result, err := s.binance.Verify(ctx, normalizedCode)
 	if err != nil {
-		log.Printf("[PAYMENT] verify binance_error user=%d plan=%s reference=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
+		applogging.Eventf("[PAYMENT] verify binance_error user=%d plan=%s reference=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
 		_ = s.db.RecordVerifyFailure(ctx, userID)
 		s.cacheBinanceFailure(ctx, normalizedCode, "verification", "invalid", err)
 		_ = s.db.SavePaymentAttempt(ctx, db.PaymentAttempt{
@@ -238,12 +238,12 @@ func (s *FlowService) HandleVerificationCode(ctx context.Context, userID int64, 
 		return plan, VerifyResult{}, err
 	}
 	if !result.Valid {
-		log.Printf("[PAYMENT] verify invalid_result user=%d plan=%s reference=%s token=%s amount=%s", userID, attempt.PlanSlug, maskCode(normalizedCode), result.Token, result.Amount)
+		applogging.Eventf("[PAYMENT] verify invalid_result user=%d plan=%s reference=%s token=%s amount=%s", userID, attempt.PlanSlug, maskCode(normalizedCode), result.Token, result.Amount)
 		_ = s.db.RecordVerifyFailure(ctx, userID)
 		_ = s.cacheVerificationResult(ctx, normalizedCode, "invalid", result, "")
 		return plan, result, ErrInvalidReference
 	}
-	log.Printf("[PAYMENT] verify valid_result user=%d plan=%s reference=%s token=%s amount=%s", userID, attempt.PlanSlug, maskCode(normalizedCode), result.Token, result.Amount)
+	applogging.Eventf("[PAYMENT] verify valid_result user=%d plan=%s reference=%s token=%s amount=%s", userID, attempt.PlanSlug, maskCode(normalizedCode), result.Token, result.Amount)
 	_ = s.cacheVerificationResult(ctx, normalizedCode, "valid", result, "")
 	return s.applyVerificationResult(ctx, userID, attempt, plan, normalizedCode, result)
 }
@@ -266,30 +266,30 @@ func (s *FlowService) HandleCode(ctx context.Context, userID int64, code string,
 	if err != nil {
 		normalizedInput := NormalizeGiftCode(code)
 		if outcome, cacheErr := s.cachedRedeemResult(ctx, normalizedInput, plan.AmountUSDC); cacheErr != nil {
-			log.Printf("[PAYMENT] redeem cache_hit user=%d plan=%s code=%s token=%s amount=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedInput), outcome.Token, outcome.Amount, cacheErr)
+			applogging.Eventf("[PAYMENT] redeem cache_hit user=%d plan=%s code=%s token=%s amount=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedInput), outcome.Token, outcome.Amount, cacheErr)
 			return outcome, cacheErr
 		}
-		log.Printf("[PAYMENT] redeem local_reject user=%d plan=%s input=%s error=%v", userID, attempt.PlanSlug, maskCode(code), err)
+		applogging.Eventf("[PAYMENT] redeem local_reject user=%d plan=%s input=%s error=%v", userID, attempt.PlanSlug, maskCode(code), err)
 		_ = s.cacheRedeemResult(ctx, normalizedInput, "invalid_pattern", RedeemResult{}, err.Error())
 		if limitErr := s.recordInvalidInput(ctx, userID); limitErr != nil {
-			log.Printf("[PAYMENT] redeem invalid_limit user=%d plan=%s error=%v", userID, attempt.PlanSlug, limitErr)
+			applogging.Eventf("[PAYMENT] redeem invalid_limit user=%d plan=%s error=%v", userID, attempt.PlanSlug, limitErr)
 			return RedeemOutcome{}, limitErr
 		}
 		return RedeemOutcome{}, err
 	}
 	if outcome, err := s.cachedRedeemResult(ctx, normalizedCode, plan.AmountUSDC); err != nil {
-		log.Printf("[PAYMENT] redeem cache_hit user=%d plan=%s code=%s token=%s amount=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), outcome.Token, outcome.Amount, err)
+		applogging.Eventf("[PAYMENT] redeem cache_hit user=%d plan=%s code=%s token=%s amount=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), outcome.Token, outcome.Amount, err)
 		return outcome, err
 	}
 	if err := s.ensureRedeemAllowed(ctx, userID); err != nil {
-		log.Printf("[PAYMENT] redeem blocked user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
+		applogging.Eventf("[PAYMENT] redeem blocked user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
 		return RedeemOutcome{}, err
 	}
 
-	log.Printf("[PAYMENT] redeem binance_call user=%d plan=%s code=%s", userID, attempt.PlanSlug, maskCode(normalizedCode))
+	applogging.Eventf("[PAYMENT] redeem binance_call user=%d plan=%s code=%s", userID, attempt.PlanSlug, maskCode(normalizedCode))
 	result, err := s.binance.Redeem(ctx, normalizedCode, strconv.FormatInt(userID, 10))
 	if err != nil {
-		log.Printf("[PAYMENT] redeem binance_error user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
+		applogging.Eventf("[PAYMENT] redeem binance_error user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
 		_ = s.db.RecordRedeemFailure(ctx, userID)
 		s.cacheBinanceFailure(ctx, normalizedCode, "gift_code", "redeem_failed", err)
 		_ = s.db.SavePaymentAttempt(ctx, db.PaymentAttempt{
@@ -309,7 +309,7 @@ func (s *FlowService) HandleCode(ctx context.Context, userID int64, code string,
 		RequiredAmount: plan.AmountUSDC,
 	}
 	if !s.isAllowedToken(result.Token) {
-		log.Printf("[PAYMENT] redeem unsupported_token user=%d plan=%s code=%s token=%s amount=%s", userID, attempt.PlanSlug, maskCode(normalizedCode), result.Token, result.Amount)
+		applogging.Eventf("[PAYMENT] redeem unsupported_token user=%d plan=%s code=%s token=%s amount=%s", userID, attempt.PlanSlug, maskCode(normalizedCode), result.Token, result.Amount)
 		_ = s.cacheRedeemResult(ctx, normalizedCode, "unsupported_token", result, "")
 		_ = s.db.SavePaymentAttempt(ctx, db.PaymentAttempt{
 			UserID:      userID,
@@ -323,7 +323,7 @@ func (s *FlowService) HandleCode(ctx context.Context, userID int64, code string,
 		return outcome, ErrUnsupportedToken
 	}
 	if !amountAtLeast(plan.AmountUSDC, result.Amount) {
-		log.Printf("[PAYMENT] redeem amount_too_low user=%d plan=%s code=%s token=%s amount=%s required=%s", userID, attempt.PlanSlug, maskCode(normalizedCode), result.Token, result.Amount, plan.AmountUSDC)
+		applogging.Eventf("[PAYMENT] redeem amount_too_low user=%d plan=%s code=%s token=%s amount=%s required=%s", userID, attempt.PlanSlug, maskCode(normalizedCode), result.Token, result.Amount, plan.AmountUSDC)
 		_ = s.cacheRedeemResult(ctx, normalizedCode, "amount_too_low", result, "")
 		_ = s.db.SavePaymentAttempt(ctx, db.PaymentAttempt{
 			UserID:      userID,
@@ -350,26 +350,26 @@ func (s *FlowService) HandleCode(ctx context.Context, userID int64, code string,
 		Token:       result.Token,
 		Amount:      result.Amount,
 	}); err != nil {
-		log.Printf("[PAYMENT] redeem save_payment_error user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
+		applogging.Eventf("[PAYMENT] redeem save_payment_error user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
 		return RedeemOutcome{}, err
 	}
 	_ = s.cacheRedeemResult(ctx, normalizedCode, "redeemed", result, "")
 	if err := s.db.UpsertSubscription(ctx, userID, attempt.PlanSlug, startsAt, expiresAt); err != nil {
-		log.Printf("[PAYMENT] redeem save_subscription_error user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
+		applogging.Eventf("[PAYMENT] redeem save_subscription_error user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
 		return RedeemOutcome{}, err
 	}
 	link, err := s.createSubscriberInvite(ctx, userID, attempt.PlanSlug, expiresAt, bot)
 	if err != nil {
-		log.Printf("[PAYMENT] redeem invite_link_error user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
+		applogging.Eventf("[PAYMENT] redeem invite_link_error user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
 		_ = s.db.ClearPaymentAttempt(ctx, userID)
 		outcome.ExpiresAt = expiresAt
 		return outcome, ErrInviteLink
 	}
 	if err := s.db.ClearPaymentAttempt(ctx, userID); err != nil {
-		log.Printf("[PAYMENT] redeem clear_attempt_error user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
+		applogging.Eventf("[PAYMENT] redeem clear_attempt_error user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
 		return RedeemOutcome{}, err
 	}
-	log.Printf("[PAYMENT] redeem success user=%d plan=%s code=%s token=%s amount=%s expires=%s", userID, attempt.PlanSlug, maskCode(normalizedCode), result.Token, result.Amount, expiresAt.Format("2006-01-02"))
+	applogging.Eventf("[PAYMENT] redeem success user=%d plan=%s code=%s token=%s amount=%s expires=%s", userID, attempt.PlanSlug, maskCode(normalizedCode), result.Token, result.Amount, expiresAt.Format("2006-01-02"))
 	outcome.InviteLink = link
 	outcome.ExpiresAt = expiresAt
 	return outcome, nil
@@ -395,21 +395,21 @@ func (s *FlowService) ConfirmExternalPayment(ctx context.Context, userID int64, 
 		Token:       token,
 		Amount:      amount,
 	}); err != nil {
-		log.Printf("[PAYMENT] external save_payment_error user=%d plan=%s token=%s amount=%s reference=%s error=%v", userID, planSlug, token, amount, reference, err)
+		applogging.Eventf("[PAYMENT] external save_payment_error user=%d plan=%s token=%s amount=%s reference=%s error=%v", userID, planSlug, token, amount, reference, err)
 		return RedeemOutcome{}, err
 	}
 	if err := s.db.UpsertSubscription(ctx, userID, planSlug, startsAt, expiresAt); err != nil {
-		log.Printf("[PAYMENT] external save_subscription_error user=%d plan=%s token=%s amount=%s reference=%s error=%v", userID, planSlug, token, amount, reference, err)
+		applogging.Eventf("[PAYMENT] external save_subscription_error user=%d plan=%s token=%s amount=%s reference=%s error=%v", userID, planSlug, token, amount, reference, err)
 		return RedeemOutcome{}, err
 	}
 	link, err := s.createSubscriberInvite(ctx, userID, planSlug, expiresAt, bot)
 	if err != nil {
-		log.Printf("[PAYMENT] external invite_link_error user=%d plan=%s token=%s amount=%s reference=%s error=%v", userID, planSlug, token, amount, reference, err)
+		applogging.Eventf("[PAYMENT] external invite_link_error user=%d plan=%s token=%s amount=%s reference=%s error=%v", userID, planSlug, token, amount, reference, err)
 		_ = s.db.ClearPaymentAttempt(ctx, userID)
 		return outcome, ErrInviteLink
 	}
 	_ = s.db.ClearPaymentAttempt(ctx, userID)
-	log.Printf("[PAYMENT] external success user=%d plan=%s token=%s amount=%s reference=%s expires=%s", userID, planSlug, token, amount, reference, expiresAt.Format("2006-01-02"))
+	applogging.Eventf("[PAYMENT] external success user=%d plan=%s token=%s amount=%s reference=%s expires=%s", userID, planSlug, token, amount, reference, expiresAt.Format("2006-01-02"))
 	outcome.InviteLink = link
 	return outcome, nil
 }
@@ -508,7 +508,7 @@ func (s *FlowService) recordInvalidInput(ctx context.Context, userID int64) erro
 
 func (s *FlowService) applyVerificationResult(ctx context.Context, userID int64, attempt db.PaymentAttempt, plan subscription.Plan, code string, result VerifyResult) (subscription.Plan, VerifyResult, error) {
 	if !s.isAllowedToken(result.Token) {
-		log.Printf("[PAYMENT] verify unsupported_token user=%d plan=%s reference=%s token=%s amount=%s", userID, attempt.PlanSlug, maskCode(code), result.Token, result.Amount)
+		applogging.Eventf("[PAYMENT] verify unsupported_token user=%d plan=%s reference=%s token=%s amount=%s", userID, attempt.PlanSlug, maskCode(code), result.Token, result.Amount)
 		_ = s.db.RecordVerifyFailure(ctx, userID)
 		_ = s.db.SavePaymentAttempt(ctx, db.PaymentAttempt{
 			UserID:      userID,
@@ -522,7 +522,7 @@ func (s *FlowService) applyVerificationResult(ctx context.Context, userID int64,
 		return plan, result, ErrUnsupportedToken
 	}
 	if !amountAtLeast(plan.AmountUSDC, result.Amount) {
-		log.Printf("[PAYMENT] verify amount_too_low user=%d plan=%s reference=%s token=%s amount=%s required=%s", userID, attempt.PlanSlug, maskCode(code), result.Token, result.Amount, plan.AmountUSDC)
+		applogging.Eventf("[PAYMENT] verify amount_too_low user=%d plan=%s reference=%s token=%s amount=%s required=%s", userID, attempt.PlanSlug, maskCode(code), result.Token, result.Amount, plan.AmountUSDC)
 		_ = s.db.RecordVerifyFailure(ctx, userID)
 		_ = s.db.SavePaymentAttempt(ctx, db.PaymentAttempt{
 			UserID:      userID,
@@ -536,7 +536,7 @@ func (s *FlowService) applyVerificationResult(ctx context.Context, userID int64,
 		return plan, result, ErrAmountTooLow
 	}
 
-	log.Printf("[PAYMENT] verify accepted user=%d plan=%s reference=%s token=%s amount=%s status=awaiting_code", userID, attempt.PlanSlug, maskCode(code), result.Token, result.Amount)
+	applogging.Eventf("[PAYMENT] verify accepted user=%d plan=%s reference=%s token=%s amount=%s status=awaiting_code", userID, attempt.PlanSlug, maskCode(code), result.Token, result.Amount)
 	err := s.db.SavePaymentAttempt(ctx, db.PaymentAttempt{
 		UserID:      userID,
 		PlanSlug:    attempt.PlanSlug,

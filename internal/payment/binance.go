@@ -8,12 +8,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	applogging "wiki-subscription/internal/shared/logging"
 )
 
 type BinanceClient struct {
@@ -70,7 +71,7 @@ func (c *BinanceClient) Enabled() bool {
 }
 
 func (c *BinanceClient) Verify(ctx context.Context, referenceNo string) (VerifyResult, error) {
-	log.Printf("[BINANCE] verify request reference=%s", maskCode(referenceNo))
+	applogging.Eventf("[BINANCE] verify request reference=%s", maskCode(referenceNo))
 	params := url.Values{}
 	params.Set("referenceNo", referenceNo)
 	params.Set("timestamp", strconv.FormatInt(time.Now().UnixMilli(), 10))
@@ -83,10 +84,10 @@ func (c *BinanceClient) Verify(ctx context.Context, referenceNo string) (VerifyR
 	}]
 
 	if err := c.signedRequest(ctx, http.MethodGet, "/sapi/v1/giftcard/verify", params, &envelope); err != nil {
-		log.Printf("[BINANCE] verify error reference=%s error=%v", maskCode(referenceNo), err)
+		applogging.Eventf("[BINANCE] verify error reference=%s error=%v", maskCode(referenceNo), err)
 		return VerifyResult{}, err
 	}
-	log.Printf("[BINANCE] verify response reference=%s success=%v code=%s message=%s valid=%v token=%s amount=%s", maskCode(referenceNo), envelope.Success, envelope.Code, envelope.Message, envelope.Data.Valid, envelope.Data.Token, envelope.Data.Amount)
+	applogging.Eventf("[BINANCE] verify response reference=%s success=%v code=%s message=%s valid=%v token=%s amount=%s", maskCode(referenceNo), envelope.Success, envelope.Code, envelope.Message, envelope.Data.Valid, envelope.Data.Token, envelope.Data.Amount)
 	if !envelope.Success {
 		return VerifyResult{}, BinanceAPIError{Code: envelope.Code, Message: envelope.Message}
 	}
@@ -99,7 +100,7 @@ func (c *BinanceClient) Verify(ctx context.Context, referenceNo string) (VerifyR
 }
 
 func (c *BinanceClient) Redeem(ctx context.Context, code, externalUID string) (RedeemResult, error) {
-	log.Printf("[BINANCE] redeem request code=%s external_uid=%s", maskCode(code), externalUID)
+	applogging.Eventf("[BINANCE] redeem request code=%s external_uid=%s", maskCode(code), externalUID)
 	params := url.Values{}
 	params.Set("code", code)
 	params.Set("timestamp", strconv.FormatInt(time.Now().UnixMilli(), 10))
@@ -115,10 +116,10 @@ func (c *BinanceClient) Redeem(ctx context.Context, code, externalUID string) (R
 	}]
 
 	if err := c.signedRequest(ctx, http.MethodPost, "/sapi/v1/giftcard/redeemCode", params, &envelope); err != nil {
-		log.Printf("[BINANCE] redeem error code=%s error=%v", maskCode(code), err)
+		applogging.Eventf("[BINANCE] redeem error code=%s error=%v", maskCode(code), err)
 		return RedeemResult{}, err
 	}
-	log.Printf("[BINANCE] redeem response code=%s success=%v api_code=%s message=%s reference=%s token=%s amount=%s", maskCode(code), envelope.Success, envelope.Code, envelope.Message, maskCode(envelope.Data.ReferenceNo), envelope.Data.Token, envelope.Data.Amount)
+	applogging.Eventf("[BINANCE] redeem response code=%s success=%v api_code=%s message=%s reference=%s token=%s amount=%s", maskCode(code), envelope.Success, envelope.Code, envelope.Message, maskCode(envelope.Data.ReferenceNo), envelope.Data.Token, envelope.Data.Amount)
 	if !envelope.Success {
 		return RedeemResult{}, BinanceAPIError{Code: envelope.Code, Message: envelope.Message}
 	}
@@ -139,13 +140,13 @@ func (c *BinanceClient) signedRequest(ctx context.Context, method, path string, 
 	signature := c.sign(query)
 	fullURL := c.baseURL + path + "?" + query + "&signature=" + signature
 	if c.debugLog {
-		log.Printf("[BINANCE] http request method=%s path=%s query=%s", method, path, query)
+		applogging.Eventf("[BINANCE] http request method=%s path=%s query=%s", method, path, query)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, method, fullURL, nil)
 	if err != nil {
 		if c.debugLog {
-			log.Printf("[BINANCE] http request_build_error method=%s path=%s error=%v", method, path, err)
+			applogging.Eventf("[BINANCE] http request_build_error method=%s path=%s error=%v", method, path, err)
 		}
 		return err
 	}
@@ -154,7 +155,7 @@ func (c *BinanceClient) signedRequest(ctx context.Context, method, path string, 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		if c.debugLog {
-			log.Printf("[BINANCE] http transport_error method=%s path=%s error=%v", method, path, err)
+			applogging.Eventf("[BINANCE] http transport_error method=%s path=%s error=%v", method, path, err)
 		}
 		return err
 	}
@@ -163,20 +164,20 @@ func (c *BinanceClient) signedRequest(ctx context.Context, method, path string, 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		if c.debugLog {
-			log.Printf("[BINANCE] http read_body_error method=%s path=%s status=%d error=%v", method, path, resp.StatusCode, err)
+			applogging.Eventf("[BINANCE] http read_body_error method=%s path=%s status=%d error=%v", method, path, resp.StatusCode, err)
 		}
 		return err
 	}
 	if c.debugLog {
-		log.Printf("[BINANCE] http response method=%s path=%s status=%d body=%s", method, path, resp.StatusCode, limitLogBody(string(body)))
+		applogging.Eventf("[BINANCE] http response method=%s path=%s status=%d body=%s", method, path, resp.StatusCode, limitLogBody(string(body)))
 	}
 	if resp.StatusCode >= 400 {
-		log.Printf("[BINANCE] http error method=%s path=%s status=%d body=%s", method, path, resp.StatusCode, limitLogBody(string(body)))
+		applogging.Eventf("[BINANCE] http error method=%s path=%s status=%d body=%s", method, path, resp.StatusCode, limitLogBody(string(body)))
 		return fmt.Errorf("binance http %d: %s", resp.StatusCode, string(body))
 	}
 	if err := json.Unmarshal(body, out); err != nil {
 		if c.debugLog {
-			log.Printf("[BINANCE] http decode_error method=%s path=%s status=%d error=%v body=%s", method, path, resp.StatusCode, err, limitLogBody(string(body)))
+			applogging.Eventf("[BINANCE] http decode_error method=%s path=%s status=%d error=%v body=%s", method, path, resp.StatusCode, err, limitLogBody(string(body)))
 		}
 		return err
 	}

@@ -1,11 +1,8 @@
 package bot
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"io"
-	"log"
 	"net"
 	"net/http"
 	"os"
@@ -19,6 +16,7 @@ import (
 	"wiki-subscription/internal/analytics"
 	"wiki-subscription/internal/db"
 	"wiki-subscription/internal/payment"
+	applogging "wiki-subscription/internal/shared/logging"
 	"wiki-subscription/internal/subscription"
 	"wiki-subscription/internal/text"
 	descriptiontranslation "wiki-subscription/internal/translation"
@@ -98,20 +96,19 @@ func (a *App) tonClient(cfg Config) *payment.TONClient {
 func NewApp(ctx context.Context) (*App, error) {
 	cfg, err := loadConfig()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load configuration: %w", err)
 	}
-	configureLogging(cfg.DebugLog, cfg.Token)
 
 	database, err := db.Open(cfg.DatabasePath)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open database %q: %w", cfg.DatabasePath, err)
 	}
 
 	if err := loadRuntimeSettings(ctx, database, &cfg); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load runtime settings: %w", err)
 	}
 	if err := payment.SeedBlockedCodes(ctx, database); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("seed blocked payment codes: %w", err)
 	}
 
 	app := &App{
@@ -123,12 +120,12 @@ func NewApp(ctx context.Context) (*App, error) {
 	if strings.TrimSpace(cfg.GoogleCloudProject) != "" {
 		translator, translationErr := descriptiontranslation.NewGoogleService(ctx, cfg.GoogleCloudProject)
 		if translationErr != nil {
-			log.Printf("[TRANSLATION] client_unavailable error=%v", translationErr)
+			applogging.Eventf("[TRANSLATION] client_unavailable error=%v", translationErr)
 		} else {
 			app.translator = translator
 		}
 	} else {
-		log.Printf("[TRANSLATION] disabled reason=GOOGLE_CLOUD_PROJECT_missing")
+		applogging.Eventf("[TRANSLATION] disabled reason=GOOGLE_CLOUD_PROJECT_missing")
 	}
 	plans := subscription.NewCatalogWithAllPayments(cfg.Plan1MUSDC, cfg.Plan3MUSDC, cfg.Plan6MUSDC, cfg.Plan1MTON, cfg.Plan3MTON, cfg.Plan6MTON, cfg.Plan1MUSDT, cfg.Plan3MUSDT, cfg.Plan6MUSDT, cfg.Plan1MStars, cfg.Plan3MStars, cfg.Plan6MStars)
 	app.plans = plans
@@ -136,7 +133,7 @@ func NewApp(ctx context.Context) (*App, error) {
 	app.flow = payment.NewFlowService(database, binance, app.payment, plans)
 	app.flow.SetAllowedTokens(cfg.BinanceGiftCurrencies)
 	if err := app.migrateLocalizedDescriptions(ctx); err != nil {
-		log.Printf("[TRANSLATION] startup_migration_incomplete error=%v", err)
+		applogging.Eventf("[TRANSLATION] startup_migration_incomplete error=%v", err)
 	}
 
 	opts := []tgbot.Option{
@@ -154,17 +151,17 @@ func NewApp(ctx context.Context) (*App, error) {
 			tgbot.WithDebugHandler(func(format string, args ...any) {
 				message := fmt.Sprintf(format, args...)
 				message = redactSecret(message, cfg.Token, "<BOT_TOKEN>")
-				log.Printf("[TELEGRAM_RAW] %s", message)
+				applogging.Eventf("[TELEGRAM_RAW] %s", message)
 			}),
 			tgbot.WithErrorsHandler(func(err error) {
-				log.Printf("[TELEGRAM_ERROR] %s", redactSecret(err.Error(), cfg.Token, "<BOT_TOKEN>"))
+				applogging.Eventf("[TELEGRAM_ERROR] %s", redactSecret(err.Error(), cfg.Token, "<BOT_TOKEN>"))
 			}),
 		)
 	}
 
 	app.bot, err = tgbot.New(cfg.Token, opts...)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("create Telegram bot client: %w", err)
 	}
 
 	return app, nil
@@ -175,7 +172,7 @@ func (a *App) Run(ctx context.Context) error {
 	if a.translator != nil {
 		defer a.translator.Close()
 	}
-	log.Printf("[APP] starting bot debug_log=%v database=%s private_channel_configured=%v local_binance_configured=%v managed_payment_api_configured=%v", a.cfg.DebugLog, a.cfg.DatabasePath, strings.TrimSpace(a.cfg.PrivateChannelID) != "", localGiftCardCredentialsConfigured(a.cfg), strings.TrimSpace(a.cfg.BotConfigAPIURL) != "" && strings.TrimSpace(a.cfg.BotConfigAPIToken) != "")
+	applogging.Eventf("[APP] starting bot debug_log=%v database=%s private_channel_configured=%v local_binance_configured=%v managed_payment_api_configured=%v", a.cfg.DebugLog, a.cfg.DatabasePath, strings.TrimSpace(a.cfg.PrivateChannelID) != "", localGiftCardCredentialsConfigured(a.cfg), strings.TrimSpace(a.cfg.BotConfigAPIURL) != "" && strings.TrimSpace(a.cfg.BotConfigAPIToken) != "")
 	go a.runExpiredSubscriptionCleanup(ctx)
 	a.bot.Start(ctx)
 	return nil
@@ -204,13 +201,13 @@ func (a *App) cleanupExpiredSubscriptions(ctx context.Context) {
 
 	subscriptions, err := a.db.ExpiredActiveSubscriptions(ctx, time.Now().UTC())
 	if err != nil {
-		log.Printf("[SUBSCRIPTION] expiry_cleanup_lookup_error error=%v", err)
+		applogging.Eventf("[SUBSCRIPTION] expiry_cleanup_lookup_error error=%v", err)
 		return
 	}
 
 	for _, subscription := range subscriptions {
 		if subscription.UserID == a.cfg.OwnerID {
-			log.Printf("[SUBSCRIPTION] expiry_cleanup_skip_admin user=%d plan=%s expires=%s", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt)
+			applogging.Eventf("[SUBSCRIPTION] expiry_cleanup_skip_admin user=%d plan=%s expires=%s", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt)
 			continue
 		}
 
@@ -219,11 +216,11 @@ func (a *App) cleanupExpiredSubscriptions(ctx context.Context) {
 			UserID: subscription.UserID,
 		})
 		if err != nil {
-			log.Printf("[SUBSCRIPTION] expiry_cleanup_member_error user=%d plan=%s expires=%s error=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, err)
+			applogging.Eventf("[SUBSCRIPTION] expiry_cleanup_member_error user=%d plan=%s expires=%s error=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, err)
 			continue
 		}
 		if member != nil && (member.Type == models.ChatMemberTypeOwner || member.Type == models.ChatMemberTypeAdministrator) {
-			log.Printf("[SUBSCRIPTION] expiry_cleanup_skip_channel_admin user=%d plan=%s expires=%s status=%s", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, member.Type)
+			applogging.Eventf("[SUBSCRIPTION] expiry_cleanup_skip_channel_admin user=%d plan=%s expires=%s status=%s", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, member.Type)
 			continue
 		}
 
@@ -234,7 +231,7 @@ func (a *App) cleanupExpiredSubscriptions(ctx context.Context) {
 				UserID:         subscription.UserID,
 				RevokeMessages: false,
 			}); err != nil {
-				log.Printf("[SUBSCRIPTION] expiry_cleanup_ban_error user=%d plan=%s expires=%s error=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, err)
+				applogging.Eventf("[SUBSCRIPTION] expiry_cleanup_ban_error user=%d plan=%s expires=%s error=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, err)
 				continue
 			}
 			removed = true
@@ -244,12 +241,12 @@ func (a *App) cleanupExpiredSubscriptions(ctx context.Context) {
 				UserID:       subscription.UserID,
 				OnlyIfBanned: true,
 			}); err != nil {
-				log.Printf("[SUBSCRIPTION] expiry_cleanup_unban_error user=%d plan=%s expires=%s error=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, err)
+				applogging.Eventf("[SUBSCRIPTION] expiry_cleanup_unban_error user=%d plan=%s expires=%s error=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, err)
 			}
 		}
 
 		if err := a.db.MarkSubscriptionExpired(ctx, subscription.UserID); err != nil {
-			log.Printf("[SUBSCRIPTION] expiry_cleanup_mark_error user=%d plan=%s expires=%s error=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, err)
+			applogging.Eventf("[SUBSCRIPTION] expiry_cleanup_mark_error user=%d plan=%s expires=%s error=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, err)
 			continue
 		}
 
@@ -258,10 +255,10 @@ func (a *App) cleanupExpiredSubscriptions(ctx context.Context) {
 			ChatID: subscription.UserID,
 			Text:   message,
 		}); err != nil {
-			log.Printf("[SUBSCRIPTION] expiry_cleanup_notify_error user=%d plan=%s expires=%s removed=%v error=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, removed, err)
+			applogging.Eventf("[SUBSCRIPTION] expiry_cleanup_notify_error user=%d plan=%s expires=%s removed=%v error=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, removed, err)
 		}
 
-		log.Printf("[SUBSCRIPTION] expiry_cleanup_done user=%d plan=%s expires=%s removed=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, removed)
+		applogging.Eventf("[SUBSCRIPTION] expiry_cleanup_done user=%d plan=%s expires=%s removed=%v", subscription.UserID, subscription.PlanSlug, subscription.ExpiresAt, removed)
 	}
 }
 
@@ -288,7 +285,7 @@ func loadConfig() (Config, error) {
 		BotPlatformBaseURL:    defaultString(os.Getenv("BOT_PLATFORM_BASE_URL"), defaultString(os.Getenv("HTTP_PUBLIC_BASE_URL"), defaultBotPlatformBaseURL)),
 		BotConfigAPIURL:       os.Getenv("BOT_CONFIG_API_URL"),
 		BotConfigAPIToken:     os.Getenv("BOT_CONFIG_API_TOKEN"),
-		DebugLog:              parseBool(os.Getenv("DEBUG_LOG")),
+		DebugLog:              applogging.DebugEnabled(),
 	}
 
 	if cfg.Token == "" {
@@ -376,15 +373,6 @@ func defaultString(value, fallback string) string {
 	return value
 }
 
-func parseBool(raw string) bool {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "1", "true", "yes", "on":
-		return true
-	default:
-		return false
-	}
-}
-
 const telegramPollTimeout = time.Minute
 
 func newTelegramHTTPClient() *http.Client {
@@ -426,57 +414,6 @@ func newTelegramHTTPClient() *http.Client {
 	}
 }
 
-func configureLogging(debugEnabled bool, token string) {
-	if err := os.MkdirAll("logs", 0755); err != nil {
-		log.Printf("[APP] log directory error=%v", err)
-		return
-	}
-	importantLog, err := os.OpenFile("logs/important.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
-	if err != nil {
-		log.Printf("[APP] important log file error=%v", err)
-		return
-	}
-
-	outputs := []io.Writer{
-		os.Stdout,
-		&importantLogWriter{out: importantLog},
-	}
-	if debugEnabled {
-		debugLog, err := os.OpenFile("logs/debug.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
-		if err != nil {
-			log.Printf("[APP] debug log file error=%v", err)
-		} else {
-			outputs = append(outputs, debugLog)
-		}
-	}
-	// Redact at the output boundary so library errors and future log calls are
-	// protected even when they do not pass through the Telegram debug handler.
-	log.SetOutput(&secretRedactingWriter{
-		out:         io.MultiWriter(outputs...),
-		secret:      token,
-		replacement: "<BOT_TOKEN>",
-	})
-	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
-	log.Printf("[APP] important file logging enabled path=logs/important.log")
-	if debugEnabled {
-		log.Printf("[APP] debug file logging enabled path=logs/debug.log")
-	}
-}
-
-type secretRedactingWriter struct {
-	out         io.Writer
-	secret      string
-	replacement string
-}
-
-func (w *secretRedactingWriter) Write(p []byte) (int, error) {
-	redacted := redactSecret(string(p), w.secret, w.replacement)
-	if _, err := io.WriteString(w.out, redacted); err != nil {
-		return 0, err
-	}
-	return len(p), nil
-}
-
 func redactSecret(value, secret, replacement string) string {
 	if secret == "" {
 		return value
@@ -484,45 +421,11 @@ func redactSecret(value, secret, replacement string) string {
 	return strings.ReplaceAll(value, secret, replacement)
 }
 
-type importantLogWriter struct {
-	out io.Writer
-	buf bytes.Buffer
-}
-
-func (w *importantLogWriter) Write(p []byte) (int, error) {
-	w.buf.Write(p)
-	for {
-		line, err := w.buf.ReadString('\n')
-		if err != nil {
-			w.buf.WriteString(line)
-			break
-		}
-		if isImportantLogLine(line) {
-			if _, writeErr := io.WriteString(w.out, line); writeErr != nil {
-				return 0, writeErr
-			}
-		}
-	}
-	return len(p), nil
-}
-
-func isImportantLogLine(line string) bool {
-	return strings.Contains(line, "[APP]") ||
-		strings.Contains(line, "[PAYMENT]") ||
-		strings.Contains(line, "[MEMBERSHIP]") ||
-		strings.Contains(line, "[SUBSCRIPTION]") ||
-		strings.Contains(line, "[BINANCE]") ||
-		strings.Contains(line, "[TELEGRAM_ERROR]") ||
-		strings.Contains(strings.ToLower(line), "error") ||
-		strings.Contains(strings.ToLower(line), "fatal") ||
-		strings.Contains(strings.ToLower(line), "panic")
-}
-
 func (a *App) langFor(ctx context.Context, user *models.User) string {
 	if user != nil {
 		stored, err := a.db.UserLanguage(ctx, user.ID)
 		if err != nil {
-			log.Printf("[LANGUAGE] lookup_error user=%d error=%v", user.ID, err)
+			applogging.Eventf("[LANGUAGE] lookup_error user=%d error=%v", user.ID, err)
 		} else if text.IsSupported(stored) {
 			return strings.ToLower(strings.TrimSpace(stored))
 		}
@@ -534,7 +437,7 @@ func (a *App) langFor(ctx context.Context, user *models.User) string {
 func (a *App) langForUserID(ctx context.Context, userID int64) string {
 	stored, err := a.db.UserLanguage(ctx, userID)
 	if err != nil {
-		log.Printf("[LANGUAGE] lookup_error user=%d error=%v", userID, err)
+		applogging.Eventf("[LANGUAGE] lookup_error user=%d error=%v", userID, err)
 	} else if text.IsSupported(stored) {
 		return strings.ToLower(strings.TrimSpace(stored))
 	}

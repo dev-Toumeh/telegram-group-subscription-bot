@@ -123,6 +123,12 @@ Run the tests from the repository root:
 go test ./...
 ```
 
+### Logging
+
+The bot uses structured logging for startup, shutdown, Telegram operations,
+payments, subscriptions, and recovered process failures. See
+[`docs/logging.md`](docs/logging.md).
+
 ## Production
 
 ### Compile the application using the build-releases.sh:
