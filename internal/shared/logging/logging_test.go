@@ -67,6 +67,21 @@ func TestLoggerFiltersBelowConfiguredLevel(t *testing.T) {
 	}
 }
 
+func TestLegacyEventRespectsConfiguredLevel(t *testing.T) {
+	var output bytes.Buffer
+	logger := slog.New(newHandler(&output, slog.LevelWarn, formatJSON, secretRedactor{}))
+	original := slog.Default()
+	slog.SetDefault(logger)
+	t.Cleanup(func() { slog.SetDefault(original) })
+
+	if err := writeEvent("app.go:1", "[APP] starting bot status=ready"); err != nil {
+		t.Fatal(err)
+	}
+	if output.Len() != 0 {
+		t.Fatalf("INFO event bypassed WARN filter: %s", output.String())
+	}
+}
+
 func TestConfigureDoesNotCreateLogFiles(t *testing.T) {
 	originalDirectory, err := os.Getwd()
 	if err != nil {

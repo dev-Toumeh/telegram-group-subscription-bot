@@ -99,7 +99,12 @@ func writeEvent(source, message string) error {
 	}
 	record := slog.NewRecord(time.Now(), level, strings.ReplaceAll(event, "_", " "), 0)
 	record.AddAttrs(attributes...)
-	if err := slog.Default().Handler().Handle(context.Background(), record); err != nil {
+	ctx := context.Background()
+	handler := slog.Default().Handler()
+	if !handler.Enabled(ctx, level) {
+		return nil
+	}
+	if err := handler.Handle(ctx, record); err != nil {
 		return err
 	}
 	return nil
