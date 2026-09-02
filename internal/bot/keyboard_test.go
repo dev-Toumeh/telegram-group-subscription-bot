@@ -173,13 +173,12 @@ func TestManualLinkCreatedKeyboardReturnsToPreviousMarkup(t *testing.T) {
 	}
 }
 
-func TestPaymentMethodKeyboardForAdminHasGiftStarsTONAndMainMenu(t *testing.T) {
+func TestPaymentMethodKeyboardDoesNotShowLegacyTONOption(t *testing.T) {
 	keyboard := asInlineKeyboard(t, paymentMethodKeyboard("en", "3m", true))
 
 	want := []string{
 		"payment:gift_card:3m",
 		"payment:stars:3m",
-		"payment:ton:3m",
 		"menu:main",
 	}
 	if len(keyboard.InlineKeyboard) != len(want) {
@@ -205,6 +204,42 @@ func TestPaymentMethodKeyboardForUserHidesTONWallet(t *testing.T) {
 	}
 	for i, callback := range want {
 		if got := keyboard.InlineKeyboard[i][0].CallbackData; got != callback {
+			t.Fatalf("callback %d = %q, want %q", i, got, callback)
+		}
+	}
+}
+
+func TestPaymentMethodKeyboardShowsUSDTWhenEnabled(t *testing.T) {
+	keyboard := asInlineKeyboard(t, paymentMethodKeyboardOptions("en", "3m", false, true))
+
+	want := []string{
+		"payment:gift_card:3m",
+		"payment:usdt:3m",
+		"payment:stars:3m",
+		"menu:main",
+	}
+	if len(keyboard.InlineKeyboard) != len(want) {
+		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
+	}
+	for i, callback := range want {
+		if got := keyboard.InlineKeyboard[i][0].CallbackData; got != callback {
+			t.Fatalf("callback %d = %q, want %q", i, got, callback)
+		}
+	}
+	if got := keyboard.InlineKeyboard[1][0].Text; got != "💎 Pay with USDT (Crypto)" {
+		t.Fatalf("USDT payment label = %q", got)
+	}
+}
+
+func TestUSDTPaymentKeyboardHasURLCheckAndMainMenu(t *testing.T) {
+	keyboard := asInlineKeyboard(t, usdtPaymentKeyboard("en", "ton://transfer/UQTEST"))
+
+	if got := keyboard.InlineKeyboard[0][0].URL; got != "ton://transfer/UQTEST" {
+		t.Fatalf("wallet URL = %q", got)
+	}
+	wantCallbacks := []string{"payment:usdt_check", "menu:main"}
+	for i, callback := range wantCallbacks {
+		if got := keyboard.InlineKeyboard[i+1][0].CallbackData; got != callback {
 			t.Fatalf("callback %d = %q, want %q", i, got, callback)
 		}
 	}
@@ -313,12 +348,11 @@ func TestCancelAdminFlowKeyboardHasCancel(t *testing.T) {
 	}
 }
 
-func TestVideoKeyboardHasVideoOptionsAndAdminMenu(t *testing.T) {
+func TestVideoKeyboardHasPromoOptionAndAdminMenu(t *testing.T) {
 	keyboard := asInlineKeyboard(t, videoKeyboard("ar"))
 
 	want := []string{
 		"admin:video:promo",
-		"admin:video:purchase",
 		"admin:settings",
 		"admin:menu",
 	}
@@ -371,9 +405,8 @@ func TestPlanSubscriptionOptionsKeyboardHasPlanEditableOptions(t *testing.T) {
 	want := []string{
 		"admin:subscription:price:3m",
 		"admin:subscription:stars_price:3m",
-		"admin:subscription:video:3m",
+		"admin:subscription:usdt_price:3m",
 		"admin:subscription:gift_store_link:3m",
-		"admin:subscription:gift_card_description:3m",
 		"admin:subscription_options",
 	}
 	if len(keyboard.InlineKeyboard) != len(want) {
@@ -382,6 +415,27 @@ func TestPlanSubscriptionOptionsKeyboardHasPlanEditableOptions(t *testing.T) {
 	for i, callback := range want {
 		if got := keyboard.InlineKeyboard[i][0].CallbackData; got != callback {
 			t.Fatalf("callback %d = %q, want %q", i, got, callback)
+		}
+	}
+}
+
+func TestGiftStoreLinksKeyboardSupportsAddDeleteAndBack(t *testing.T) {
+	keyboard := asInlineKeyboard(t, giftStoreLinksKeyboard("en", "3m", []giftStoreLink{
+		{Label: "Primary", URL: "https://one.example"},
+		{URL: "https://two.example"},
+	}))
+	want := []string{
+		"admin:subscription:gift_store_link:add:3m",
+		"admin:subscription:gift_store_link:delete:3m:0",
+		"admin:subscription:gift_store_link:delete:3m:1",
+		"admin:subscription:plan:3m",
+	}
+	if len(keyboard.InlineKeyboard) != len(want) {
+		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
+	}
+	for index, callback := range want {
+		if got := keyboard.InlineKeyboard[index][0].CallbackData; got != callback {
+			t.Fatalf("callback %d = %q, want %q", index, got, callback)
 		}
 	}
 }

@@ -73,12 +73,6 @@ else
 fi
 
 case "$branch" in
-    main)
-        app_name=main
-        entrypoint=./cmd/bot
-        binary_name=group-subscription-bot
-        default_release_root=$workspace_root/releases
-        ;;
     demo)
         app_name=demo
         entrypoint=./cmd/demo
@@ -86,7 +80,7 @@ case "$branch" in
         default_release_root=$workspace_root/demo
         ;;
     *)
-        fail "unsupported branch '$branch'; use the main or demo worktree"
+        fail "unsupported branch '$branch'; use the demo worktree"
         ;;
 esac
 

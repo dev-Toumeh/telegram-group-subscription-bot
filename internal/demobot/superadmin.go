@@ -40,6 +40,11 @@ func (a *App) handleSuperadminMessage(ctx context.Context, update *models.Update
 		return true
 	}
 	defer database.Close()
+	if strings.HasPrefix(strings.TrimSpace(message.Text), "/") {
+		_ = database.SetSetting(ctx, superadminPendingVideoKey(message.From.ID), "")
+		_ = database.SetSetting(ctx, superadminPendingTextKey(message.From.ID), "")
+		return false
+	}
 
 	videoKey, err := database.Setting(ctx, superadminPendingVideoKey(message.From.ID), "")
 	if err != nil || videoKey == "" {
@@ -47,7 +52,7 @@ func (a *App) handleSuperadminMessage(ctx context.Context, update *models.Update
 		if textErr != nil || textKey == "" {
 			return false
 		}
-		if strings.HasPrefix(strings.TrimSpace(message.Text), "/") || strings.TrimSpace(message.Text) == "" {
+		if strings.TrimSpace(message.Text) == "" {
 			a.send(message.Chat.ID, "Send the text for the selected language, or use /superadmin to cancel.", nil)
 			return true
 		}
@@ -101,22 +106,6 @@ func (a *App) handleSuperadminCallback(ctx context.Context, b *tgbot.Bot, update
 		a.beginSuperadminInput(ctx, chatID, query.From.ID, strings.TrimPrefix(data, "superadmin:advertisement:video:"), "promotional_video", true)
 	case strings.HasPrefix(data, "superadmin:advertisement:text:"):
 		a.beginSuperadminInput(ctx, chatID, query.From.ID, strings.TrimPrefix(data, "superadmin:advertisement:text:"), "landing_page_description", false)
-	case data == "superadmin:purchase":
-		a.editSuperadmin(ctx, chatID, query.Message.Message.ID, "Update default gift-card purchase content.", superadminPurchaseMenu())
-	case data == "superadmin:purchase:video":
-		a.editSuperadmin(ctx, chatID, query.Message.Message.ID, "Choose the language for the shared purchase video.", superadminLanguageMenu("superadmin:purchase:video:", "superadmin:purchase"))
-	case strings.HasPrefix(data, "superadmin:purchase:video:"):
-		a.beginSuperadminInput(ctx, chatID, query.From.ID, strings.TrimPrefix(data, "superadmin:purchase:video:"), "purchase_video", true)
-	case data == "superadmin:purchase:text":
-		a.editSuperadmin(ctx, chatID, query.Message.Message.ID, "Choose the subscription duration for the purchase text.", superadminPlanMenu())
-	case strings.HasPrefix(data, "superadmin:purchase:text:plan:"):
-		slug := strings.TrimPrefix(data, "superadmin:purchase:text:plan:")
-		a.editSuperadmin(ctx, chatID, query.Message.Message.ID, "Choose the language for the "+slug+" purchase text.", superadminLanguageMenu("superadmin:purchase:text:"+slug+":", "superadmin:purchase:text"))
-	case strings.HasPrefix(data, "superadmin:purchase:text:"):
-		parts := strings.Split(strings.TrimPrefix(data, "superadmin:purchase:text:"), ":")
-		if len(parts) == 2 {
-			a.beginSuperadminInput(ctx, chatID, query.From.ID, parts[1], "plan_"+parts[0]+"_gift_card_description", false)
-		}
 	}
 	_, _ = b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{CallbackQueryID: query.ID})
 }
@@ -175,19 +164,11 @@ func (a *App) editSuperadmin(ctx context.Context, chatID int64, messageID int, v
 }
 
 func superadminMenu() models.ReplyMarkup {
-	return inline("Advertisement content", "superadmin:advertisement", "Gift-card purchase content", "superadmin:purchase")
+	return inline("Advertisement content", "superadmin:advertisement")
 }
 
 func superadminAdvertisementMenu() models.ReplyMarkup {
 	return inline("Update advertisement video", "superadmin:advertisement:video", "Update advertisement text", "superadmin:advertisement:text", "Back", "superadmin:menu")
-}
-
-func superadminPurchaseMenu() models.ReplyMarkup {
-	return inline("Update purchase video", "superadmin:purchase:video", "Update purchase text", "superadmin:purchase:text", "Back", "superadmin:menu")
-}
-
-func superadminPlanMenu() models.ReplyMarkup {
-	return inline("1 month", "superadmin:purchase:text:plan:1m", "3 months", "superadmin:purchase:text:plan:3m", "6 months", "superadmin:purchase:text:plan:6m", "Back", "superadmin:purchase")
 }
 
 func superadminLanguageMenu(prefix, back string) models.ReplyMarkup {

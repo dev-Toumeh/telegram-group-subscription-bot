@@ -43,3 +43,19 @@ func TestInvalidGiftCodeMessageDoesNotShowVerificationCodeExample(t *testing.T) 
 		t.Fatal("gift-code invalid message should show the gift-code example")
 	}
 }
+
+func TestDefaultLandingPageDescriptionGuidesConfigurationInEveryLanguage(t *testing.T) {
+	for _, lang := range supportedLanguages {
+		message := Message(string(lang), MessagePromoDescription)
+		if !strings.Contains(message, "/admin") {
+			t.Fatalf("%s default landing description does not explain configuration: %q", lang, message)
+		}
+	}
+}
+
+func TestWithMenuDividerKeepsLandingPageMarkupWidth(t *testing.T) {
+	got := WithMenuDivider("  Custom landing page  ")
+	if got != "Custom landing page"+menuDivider {
+		t.Fatalf("landing page with divider = %q", got)
+	}
+}

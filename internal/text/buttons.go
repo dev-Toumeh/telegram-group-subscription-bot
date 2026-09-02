@@ -25,13 +25,13 @@ const (
 	ButtonVerificationImage      Key = "button_verification_image"
 	ButtonGiftCodeImage          Key = "button_gift_code_image"
 	ButtonPromotionalVideo       Key = "button_promotional_video"
-	ButtonPurchaseVideo          Key = "button_purchase_video"
 	ButtonPriceOneMonth          Key = "button_price_one_month"
 	ButtonPriceStars             Key = "button_price_stars"
+	ButtonPriceUSDT              Key = "button_price_usdt"
 	ButtonPriceThreeMonths       Key = "button_price_three_months"
 	ButtonPriceSixMonths         Key = "button_price_six_months"
 	ButtonGiftStoreLink          Key = "button_gift_store_link"
-	ButtonGiftCardDescription    Key = "button_gift_card_description"
+	ButtonAddGiftStoreLink       Key = "button_add_gift_store_link"
 	ButtonUpdateLandingPage      Key = "button_update_landing_page"
 	ButtonLandingPageDescription Key = "button_landing_page_description"
 	ButtonMainMenu               Key = "button_main_menu"
@@ -41,7 +41,7 @@ const (
 	ButtonSkipVerification       Key = "button_skip_verification"
 	ButtonPayGiftCard            Key = "button_pay_gift_card"
 	ButtonPayStars               Key = "button_pay_stars"
-	ButtonPayTelegramWallet      Key = "button_pay_telegram_wallet"
+	ButtonPayUSDT                Key = "button_pay_usdt"
 	ButtonOpenWallet             Key = "button_open_wallet"
 	ButtonCheckPayment           Key = "button_check_payment"
 )
@@ -71,13 +71,13 @@ var buttons = map[Key]map[Lang]string{
 	ButtonVerificationImage:      {AR: "🔢 إضافة صورة كود التحقق", DE: "🔢 Verifizierungsbild hinzufügen", EN: "🔢 Add Verification Image", ES: "🔢 Añadir imagen de verificación", FR: "🔢 Ajouter l'image de vérification"},
 	ButtonGiftCodeImage:          {AR: "🎁 إضافة صورة كود الهدية", DE: "🎁 Geschenkcode-Bild hinzufügen", EN: "🎁 Add Gift/Redeem Image", ES: "🎁 Añadir imagen del código regalo", FR: "🎁 Ajouter l'image du code cadeau"},
 	ButtonPromotionalVideo:       {AR: "📣 تحديث الفيديو الترويجي", DE: "📣 Werbevideo aktualisieren", EN: "📣 Update Promotional Video", ES: "📣 Actualizar vídeo promocional", FR: "📣 Mettre à jour la vidéo promotionnelle"},
-	ButtonPurchaseVideo:          {AR: "🛒 تحديث فيديو وصف بطاقة الهدية", DE: "🛒 Geschenkkarten-Video aktualisieren", EN: "🛒 Update Gift Card Description Video", ES: "🛒 Actualizar vídeo de tarjeta regalo", FR: "🛒 Mettre à jour la vidéo de la carte cadeau"},
-	ButtonPriceOneMonth:          {AR: "💵 تحديث تكلفة بطاقة الهدية", DE: "💵 Geschenkkartenpreis aktualisieren", EN: "💵 Update Gift Card Cost", ES: "💵 Actualizar coste de tarjeta", FR: "💵 Mettre à jour le coût de la carte"},
+	ButtonPriceOneMonth:          {AR: "💵 تحديث سعر بطاقة الهدية", DE: "💵 Geschenkkartenpreis aktualisieren", EN: "💵 Update Gift Card Price", ES: "💵 Actualizar precio de tarjeta", FR: "💵 Mettre à jour le prix de la carte"},
 	ButtonPriceStars:             {AR: "⭐ تحديث السعر بالنجوم", DE: "⭐ Preis in Stars aktualisieren", EN: "⭐ Update Price in Stars", ES: "⭐ Actualizar precio en Stars", FR: "⭐ Mettre à jour le prix en Stars"},
+	ButtonPriceUSDT:              {AR: "💵 تحديث سعر USDT/USDC", DE: "💵 USDT/USDC-Preis aktualisieren", EN: "💵 Update USDT/USDC Price", ES: "💵 Actualizar precio USDT/USDC", FR: "💵 Mettre à jour le prix USDT/USDC"},
 	ButtonPriceThreeMonths:       {AR: "💵 سعر 3 أشهر", DE: "💵 Preis für 3 Monate", EN: "💵 3 Months Price", ES: "💵 Precio de 3 meses", FR: "💵 Prix pour 3 mois"},
 	ButtonPriceSixMonths:         {AR: "💵 سعر 6 أشهر", DE: "💵 Preis für 6 Monate", EN: "💵 6 Months Price", ES: "💵 Precio de 6 meses", FR: "💵 Prix pour 6 mois"},
-	ButtonGiftStoreLink:          {AR: "🔗 رابط متجر الهدية", DE: "🔗 Link zum Geschenkkarten-Shop", EN: "🔗 Gift Store Link", ES: "🔗 Enlace de tienda", FR: "🔗 Lien vers la boutique"},
-	ButtonGiftCardDescription:    {AR: "📝 وصف الدفع ببطاقة الهدية", DE: "📝 Geschenkkartenbeschreibung aktualisieren", EN: "📝 Update Gift Card Description", ES: "📝 Actualizar descripción de tarjeta", FR: "📝 Mettre à jour la description de la carte"},
+	ButtonGiftStoreLink:          {AR: "🔗 روابط متاجر الهدايا", DE: "🔗 Geschenkkarten-Shops", EN: "🔗 Gift Card Store Links", ES: "🔗 Enlaces de tiendas", FR: "🔗 Liens des boutiques"},
+	ButtonAddGiftStoreLink:       {AR: "➕ إضافة رابط متجر", DE: "➕ Shop-Link hinzufügen", EN: "➕ Add Store Link", ES: "➕ Añadir enlace", FR: "➕ Ajouter un lien"},
 	ButtonUpdateLandingPage:      {AR: "🏠 تحديث صفحة البداية", DE: "🏠 Startseite aktualisieren", EN: "🏠 Update Landing Page", ES: "🏠 Actualizar página de inicio", FR: "🏠 Mettre à jour la page d'accueil"},
 	ButtonLandingPageDescription: {AR: "📝 تحديث وصف صفحة البداية", DE: "📝 Startseitenbeschreibung aktualisieren", EN: "📝 Update Landing Page Description", ES: "📝 Actualizar descripción de inicio", FR: "📝 Mettre à jour la description d'accueil"},
 	ButtonMainMenu:               {AR: "🏠 العودة إلى القائمة الرئيسية", DE: "🏠 Zurück zum Hauptmenü", EN: "🏠 Back to Main Menu", ES: "🏠 Volver al menú principal", FR: "🏠 Retour au menu principal"},
@@ -87,7 +87,7 @@ var buttons = map[Key]map[Lang]string{
 	ButtonSkipVerification:       {AR: "🎁 لا أملك كود التحقق، الانتقال لإرسال كود الهدية", DE: "🎁 Kein Verifizierungscode – Geschenkcode senden", EN: "🎁 I don't have a verification code, send gift code", ES: "🎁 No tengo código de verificación; enviar código regalo", FR: "🎁 Je n'ai pas de code de vérification; envoyer le code cadeau"},
 	ButtonPayGiftCard:            {AR: "🎁 الدفع ببطاقة الهدية (أرخص)", DE: "🎁 Mit Geschenkkarte zahlen (günstiger)", EN: "🎁 Pay using Gift Card (cheaper)", ES: "🎁 Pagar con tarjeta regalo (más barato)", FR: "🎁 Payer par carte cadeau (moins cher)"},
 	ButtonPayStars:               {AR: "⭐ الدفع بنجوم تيليجرام", DE: "⭐ Mit Telegram Stars zahlen", EN: "⭐ Pay with Telegram Stars", ES: "⭐ Pagar con Telegram Stars", FR: "⭐ Payer avec Telegram Stars"},
-	ButtonPayTelegramWallet:      {AR: "💎 الدفع بمحفظة تيليجرام", DE: "💎 Mit Telegram Wallet zahlen", EN: "💎 Pay with Telegram Wallet", ES: "💎 Pagar con Telegram Wallet", FR: "💎 Payer avec Telegram Wallet"},
+	ButtonPayUSDT:                {AR: "💎 الدفع بـ USDT (عملات رقمية)", DE: "💎 Mit USDT (Krypto) zahlen", EN: "💎 Pay with USDT (Crypto)", ES: "💎 Pagar con USDT (Cripto)", FR: "💎 Payer en USDT (Crypto)"},
 	ButtonOpenWallet:             {AR: "💎 فتح المحفظة", DE: "💎 Wallet öffnen", EN: "💎 Open Wallet", ES: "💎 Abrir Wallet", FR: "💎 Ouvrir Wallet"},
 	ButtonCheckPayment:           {AR: "✅ التحقق من الدفع", DE: "✅ Zahlung prüfen", EN: "✅ Check Payment", ES: "✅ Comprobar pago", FR: "✅ Vérifier le paiement"},
 }

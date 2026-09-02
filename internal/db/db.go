@@ -16,6 +16,15 @@ type DB struct {
 	sql *sql.DB
 }
 
+const telegramStarRewardUSD = 0.013
+
+type RevenueSummary struct {
+	DollarTotal           string
+	StarsTotal            int
+	StarsDollarEquivalent string
+	PaymentCount          int
+}
+
 type User struct {
 	TelegramID   int64
 	Username     string
@@ -61,6 +70,11 @@ type TONOrder struct {
 	CreatedAt string
 	UpdatedAt string
 	PaidAt    string
+}
+
+type USDTOrder struct {
+	UserID                                                                      int64
+	PlanSlug, AmountUSDT, Comment, Status, TxHash, CreatedAt, UpdatedAt, PaidAt string
 }
 
 type StarsOrder struct {
@@ -234,6 +248,17 @@ func (db *DB) migrate() error {
 			updated_at TEXT NOT NULL,
 			paid_at TEXT NOT NULL DEFAULT ''
 		);`,
+		`CREATE TABLE IF NOT EXISTS usdt_orders (
+			telegram_user_id INTEGER PRIMARY KEY,
+			plan_slug TEXT NOT NULL,
+			amount_usdt TEXT NOT NULL,
+			comment TEXT NOT NULL UNIQUE,
+			status TEXT NOT NULL,
+			tx_hash TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			paid_at TEXT NOT NULL DEFAULT ''
+		);`,
 		`CREATE TABLE IF NOT EXISTS stars_orders (
 			payload TEXT PRIMARY KEY,
 			telegram_user_id INTEGER NOT NULL,
@@ -368,6 +393,24 @@ func (db *DB) MarkTONOrderPaid(ctx context.Context, userID int64, txHash string)
 		SET status='paid', tx_hash=?, paid_at=?, updated_at=?
 		WHERE telegram_user_id=?
 	`, txHash, now, now, userID)
+	return err
+}
+
+func (db *DB) SaveUSDTOrder(ctx context.Context, order USDTOrder) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := db.sql.ExecContext(ctx, `INSERT INTO usdt_orders (telegram_user_id, plan_slug, amount_usdt, comment, status, tx_hash, created_at, updated_at, paid_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(telegram_user_id) DO UPDATE SET plan_slug=excluded.plan_slug, amount_usdt=excluded.amount_usdt, comment=excluded.comment, status=excluded.status, tx_hash=excluded.tx_hash, updated_at=excluded.updated_at, paid_at=excluded.paid_at`, order.UserID, order.PlanSlug, order.AmountUSDT, order.Comment, order.Status, order.TxHash, now, now, order.PaidAt)
+	return err
+}
+
+func (db *DB) USDTOrder(ctx context.Context, userID int64) (USDTOrder, error) {
+	var order USDTOrder
+	err := db.sql.QueryRowContext(ctx, `SELECT telegram_user_id, plan_slug, amount_usdt, comment, status, tx_hash, created_at, updated_at, paid_at FROM usdt_orders WHERE telegram_user_id=?`, userID).Scan(&order.UserID, &order.PlanSlug, &order.AmountUSDT, &order.Comment, &order.Status, &order.TxHash, &order.CreatedAt, &order.UpdatedAt, &order.PaidAt)
+	return order, err
+}
+
+func (db *DB) MarkUSDTOrderPaid(ctx context.Context, userID int64, txHash string) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := db.sql.ExecContext(ctx, `UPDATE usdt_orders SET status='paid', tx_hash=?, paid_at=?, updated_at=? WHERE telegram_user_id=?`, txHash, now, now, userID)
 	return err
 }
 
@@ -680,16 +723,19 @@ func (db *DB) SubscriptionStats(ctx context.Context) (active int, expired int, e
 	return active, expired, nil
 }
 
-func (db *DB) RevenueStats(ctx context.Context) (string, int, error) {
-	var total string
-	var count int
-	if err := db.sql.QueryRowContext(ctx, `SELECT COALESCE(printf('%.8f', SUM(CAST(amount AS REAL))), '0.00000000') FROM payments WHERE status='paid' AND token='USDC'`).Scan(&total); err != nil {
-		return "", 0, err
+func (db *DB) RevenueStats(ctx context.Context) (RevenueSummary, error) {
+	var summary RevenueSummary
+	if err := db.sql.QueryRowContext(ctx, `SELECT COALESCE(printf('%.2f', SUM(CAST(amount AS REAL))), '0.00') FROM payments WHERE status='paid' AND token IN ('USDC', 'USDT')`).Scan(&summary.DollarTotal); err != nil {
+		return RevenueSummary{}, err
 	}
-	if err := db.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM payments WHERE status='paid' AND token='USDC'`).Scan(&count); err != nil {
-		return "", 0, err
+	if err := db.sql.QueryRowContext(ctx, `SELECT COALESCE(SUM(CAST(amount AS INTEGER)), 0) FROM payments WHERE status='paid' AND token='XTR'`).Scan(&summary.StarsTotal); err != nil {
+		return RevenueSummary{}, err
 	}
-	return total, count, nil
+	if err := db.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM payments WHERE status='paid'`).Scan(&summary.PaymentCount); err != nil {
+		return RevenueSummary{}, err
+	}
+	summary.StarsDollarEquivalent = fmt.Sprintf("%.2f", float64(summary.StarsTotal)*telegramStarRewardUSD)
+	return summary, nil
 }
 
 func (db *DB) RecentPurchases(ctx context.Context, limit int) ([]string, error) {

@@ -2,6 +2,8 @@ package demobot
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"log"
 	"os"
@@ -17,6 +19,8 @@ import (
 
 	normalbot "wiki-subscription/internal/bot"
 	"wiki-subscription/internal/db"
+	"wiki-subscription/internal/paymentvideo"
+	"wiki-subscription/internal/text"
 )
 
 type config struct {
@@ -39,10 +43,12 @@ type session struct {
 }
 
 type manager struct {
-	cfg        config
-	mu         sync.Mutex
-	sessions   map[int64]*session
-	newRuntime func(context.Context, normalbot.DemoRuntimeOptions) (*normalbot.App, error)
+	cfg                 config
+	mu                  sync.Mutex
+	sessions            map[int64]*session
+	newRuntime          func(context.Context, normalbot.DemoRuntimeOptions) (*normalbot.App, error)
+	paymentVideos       *paymentvideo.Resolver
+	paymentVideoFileIDs *paymentvideo.FileIDCache
 }
 
 type App struct {
@@ -52,7 +58,7 @@ type App struct {
 }
 
 func NewApp(ctx context.Context) (*App, error) {
-	_ = godotenv.Load(".env.demo")
+	_ = godotenv.Load(".env")
 	cfg, err := loadConfig()
 	if err != nil {
 		return nil, err
@@ -64,9 +70,9 @@ func NewApp(ctx context.Context) (*App, error) {
 		return nil, err
 	}
 
-	app := &App{cfg: cfg, sessions: &manager{cfg: cfg, sessions: map[int64]*session{}}}
+	app := &App{cfg: cfg, sessions: &manager{cfg: cfg, sessions: map[int64]*session{}, paymentVideos: paymentvideo.New(""), paymentVideoFileIDs: paymentvideo.NewFileIDCache()}}
 	app.bot, err = tgbot.New(cfg.Token,
-		tgbot.WithAllowedUpdates(tgbot.AllowedUpdates{"message", "callback_query"}),
+		tgbot.WithAllowedUpdates(tgbot.AllowedUpdates{"message", "callback_query", "chat_join_request"}),
 		tgbot.WithDefaultHandler(app.handleUpdate),
 		tgbot.WithCallbackQueryDataHandler("superadmin:", tgbot.MatchTypePrefix, app.handleSuperadminCallback),
 		tgbot.WithCallbackQueryDataHandler("demo:", tgbot.MatchTypePrefix, app.handleCallback),
@@ -89,6 +95,16 @@ func (a *App) Run(ctx context.Context) error {
 }
 
 func (a *App) handleUpdate(ctx context.Context, _ *tgbot.Bot, update *models.Update) {
+	if update.ChatJoinRequest != nil {
+		userID := update.ChatJoinRequest.From.ID
+		s, err := a.sessions.forUser(ctx, userID)
+		if err != nil {
+			log.Printf("[DEMO] join_request_session_error user_id=%d error=%v", userID, err)
+			return
+		}
+		s.runtime.HandleDemoUpdate(ctx, update)
+		return
+	}
 	if update.Message == nil || update.Message.From == nil {
 		return
 	}
@@ -119,12 +135,42 @@ func (a *App) handleCallback(ctx context.Context, b *tgbot.Bot, update *models.U
 		a.send(chatID, "Demo session is unavailable. Please try again later.", nil)
 		return
 	}
+	data := update.CallbackQuery.Data
+	if strings.HasPrefix(data, "payment:usdt:") {
+		slug := strings.TrimPrefix(data, "payment:usdt:")
+		amount, ok := a.cfg.Plans[slug]
+		if !ok {
+			a.send(chatID, "This demo plan is unavailable.", nil)
+		} else {
+			lang := a.demoLanguage(ctx, s, user.LanguageCode)
+			value := usdtDemoPaymentText(lang, slug, amount, user.ID)
+			markup := usdtDemoKeyboard(lang, slug)
+			if !a.editPaymentVideo(ctx, chatID, update.CallbackQuery.Message.Message.ID, paymentvideo.USDT, lang, value, markup, models.ParseModeHTML) {
+				a.editOrSendHTML(chatID, update.CallbackQuery.Message.Message.ID, value, markup)
+			}
+		}
+		_, _ = b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{CallbackQueryID: update.CallbackQuery.ID})
+		return
+	}
+	if strings.HasPrefix(data, "demo:usdt:wallet:") {
+		_, _ = b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{
+			CallbackQueryID: update.CallbackQuery.ID,
+			Text:            "Demo wallet only. No real transfer is created.",
+			ShowAlert:       true,
+		})
+		return
+	}
+	if strings.HasPrefix(data, "demo:confirm:usdt:") {
+		slug := strings.TrimPrefix(data, "demo:confirm:usdt:")
+		a.confirmDemoUSDTPayment(ctx, chatID, user.ID, slug, s)
+		_, _ = b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{CallbackQueryID: update.CallbackQuery.ID})
+		return
+	}
 
 	if s.runtime != nil {
 		s.runtime.HandleDemoUpdate(ctx, update)
 		return
 	}
-	data := update.CallbackQuery.Data
 	switch {
 	case strings.HasPrefix(data, "demo:plan:"):
 		slug := strings.TrimPrefix(data, "demo:plan:")
@@ -200,6 +246,20 @@ func (a *App) confirmDemoPayment(ctx context.Context, chatID, userID int64, slug
 	a.send(chatID, "Demo payment confirmed. Join the private demo channel now:\n"+invite, nil)
 }
 
+func (a *App) confirmDemoUSDTPayment(ctx context.Context, chatID, userID int64, slug string, s *session) {
+	if _, ok := a.cfg.Plans[slug]; !ok {
+		a.send(chatID, "This demo plan is unavailable.", nil)
+		return
+	}
+	invite, err := s.runtime.ConfirmDemoUSDTPayment(ctx, chatID, userID, slug)
+	if err != nil {
+		log.Printf("[DEMO] usdt_confirmation_error user_id=%d plan=%s error=%v", userID, slug, err)
+		return
+	}
+	a.sessions.setInvite(userID, invite)
+	log.Printf("[DEMO] payment_confirmed user_id=%d plan=%s method=demo_usdt", userID, slug)
+}
+
 func (a *App) createInvite(ctx context.Context, userID int64, expiresAt time.Time) (string, error) {
 	invite, err := a.bot.CreateChatInviteLink(ctx, &tgbot.CreateChatInviteLinkParams{
 		ChatID:      a.cfg.ChannelID,
@@ -273,7 +333,7 @@ func (m *manager) forUser(ctx context.Context, userID int64) (*session, error) {
 	if createRuntime == nil {
 		createRuntime = normalbot.NewDemoRuntime
 	}
-	runtime, err := createRuntime(ctx, normalbot.DemoRuntimeOptions{BotToken: m.cfg.Token, ChannelID: m.cfg.ChannelID, DatabasePath: path, SessionExpires: now.Add(m.cfg.SessionTTL), Plan1M: m.cfg.Plans["1m"], Plan3M: m.cfg.Plans["3m"], Plan6M: m.cfg.Plans["6m"]})
+	runtime, err := createRuntime(ctx, normalbot.DemoRuntimeOptions{BotToken: m.cfg.Token, ChannelID: m.cfg.ChannelID, DatabasePath: path, SessionExpires: now.Add(m.cfg.SessionTTL), Plan1M: m.cfg.Plans["1m"], Plan3M: m.cfg.Plans["3m"], Plan6M: m.cfg.Plans["6m"], PaymentVideoResolver: m.paymentVideos, PaymentVideoCache: m.paymentVideoFileIDs})
 	if err != nil {
 		_ = database.Close()
 		return nil, err
@@ -306,15 +366,22 @@ func (m *manager) expired(now time.Time) []*session {
 }
 
 func ensureTemplate(ctx context.Context, path string) error {
-	if _, err := os.Stat(path); err == nil {
-		return nil
-	}
+	_, statErr := os.Stat(path)
+	created := os.IsNotExist(statErr)
 	database, err := db.Open(path)
 	if err != nil {
 		return err
 	}
 	defer database.Close()
-	return database.SetDefaultLanguage(ctx, "en")
+	if created {
+		if err := database.SetDefaultLanguage(ctx, "en"); err != nil {
+			return err
+		}
+	}
+	if err := database.SeedDemoData(ctx); err != nil {
+		return err
+	}
+	return database.Checkpoint(ctx)
 }
 
 func loadConfig() (config, error) {
@@ -322,17 +389,17 @@ func loadConfig() (config, error) {
 	if err != nil || ownerID <= 0 {
 		return config{}, fmt.Errorf("OWNER_ID must be a positive Telegram user ID")
 	}
-	ttl, err := time.ParseDuration(strings.TrimSpace(os.Getenv("DEMO_SESSION_TTL")))
+	ttl, err := time.ParseDuration(defaultValue(os.Getenv("DEMO_SESSION_TTL"), "30m"))
 	if err != nil || ttl <= 0 {
 		return config{}, fmt.Errorf("DEMO_SESSION_TTL must be a positive duration")
 	}
 	cfg := config{
-		Token: os.Getenv("BOT_TOKEN"), ChannelID: os.Getenv("DEMO_PRIVATE_CHANNEL_ID"), OwnerID: ownerID,
-		TemplatePath: os.Getenv("DEMO_TEMPLATE_DB_PATH"), SessionsDir: os.Getenv("DEMO_SESSIONS_DIR"), SessionTTL: ttl,
+		Token: os.Getenv("BOT_TOKEN"), ChannelID: os.Getenv("PRIVATE_CHANNEL_ID"), OwnerID: ownerID,
+		TemplatePath: defaultValue(os.Getenv("DEMO_TEMPLATE_DB_PATH"), "./data/demo-template.db"), SessionsDir: defaultValue(os.Getenv("DEMO_SESSIONS_DIR"), "./data/demo-sessions"), SessionTTL: ttl,
 		Plans: map[string]string{"1m": defaultValue(os.Getenv("DEMO_PLAN_1M"), "10"), "3m": defaultValue(os.Getenv("DEMO_PLAN_3M"), "20"), "6m": defaultValue(os.Getenv("DEMO_PLAN_6M"), "30")},
 	}
 	if cfg.Token == "" || cfg.ChannelID == "" || cfg.TemplatePath == "" || cfg.SessionsDir == "" {
-		return config{}, fmt.Errorf("BOT_TOKEN, DEMO_PRIVATE_CHANNEL_ID, DEMO_TEMPLATE_DB_PATH and DEMO_SESSIONS_DIR are required")
+		return config{}, fmt.Errorf("BOT_TOKEN and PRIVATE_CHANNEL_ID are required")
 	}
 	return cfg, nil
 }
@@ -357,6 +424,26 @@ func (a *App) send(chatID int64, value string, markup models.ReplyMarkup) {
 	_, _ = a.bot.SendMessage(context.Background(), &tgbot.SendMessageParams{ChatID: chatID, Text: value, ReplyMarkup: markup})
 }
 
+func (a *App) sendHTML(chatID int64, value string, markup models.ReplyMarkup) {
+	_, _ = a.bot.SendMessage(context.Background(), &tgbot.SendMessageParams{ChatID: chatID, Text: value, ParseMode: models.ParseModeHTML, ReplyMarkup: markup})
+}
+
+func (a *App) editOrSendHTML(chatID int64, messageID int, value string, markup models.ReplyMarkup) {
+	_, err := a.bot.EditMessageText(context.Background(), &tgbot.EditMessageTextParams{ChatID: chatID, MessageID: messageID, Text: value, ParseMode: models.ParseModeHTML, ReplyMarkup: markup})
+	if err != nil && !strings.Contains(strings.ToLower(err.Error()), "message is not modified") {
+		_, _ = a.bot.DeleteMessage(context.Background(), &tgbot.DeleteMessageParams{ChatID: chatID, MessageID: messageID})
+		a.sendHTML(chatID, value, markup)
+	}
+}
+
+func (a *App) demoLanguage(ctx context.Context, s *session, telegramLanguage string) string {
+	lang, err := s.db.UserLanguage(ctx, s.userID)
+	if err == nil && text.IsSupported(lang) {
+		return lang
+	}
+	return text.ResolveTelegramLanguage(telegramLanguage, "en")
+}
+
 func planKeyboard(plans map[string]string) models.ReplyMarkup {
 	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{{{Text: "1 month demo", CallbackData: "demo:plan:1m"}}, {{Text: "3 months demo", CallbackData: "demo:plan:3m"}}, {{Text: "6 months demo", CallbackData: "demo:plan:6m"}}}}
 }
@@ -370,6 +457,34 @@ func confirmKeyboard(method, slug string) models.ReplyMarkup {
 		{{Text: "Confirm demo payment", CallbackData: "demo:confirm:" + method + ":" + slug}},
 		{{Text: "Main menu", CallbackData: "demo:menu"}},
 	}}
+}
+
+func usdtDemoKeyboard(lang, slug string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
+		{{Text: text.Button(lang, text.ButtonOpenWallet), CallbackData: "demo:usdt:wallet:" + slug}},
+		{{Text: text.Button(lang, text.ButtonCheckPayment), CallbackData: "demo:confirm:usdt:" + slug}},
+		{{Text: text.Button(lang, text.ButtonMainMenu), CallbackData: "menu:main"}},
+	}}
+}
+
+func usdtDemoPaymentText(lang, slug, amount string, userID int64) string {
+	address := "UQBA7D0VvGQ5MzDnKj8nF3pYx6tR2cW9aH4sL1eJ0uI5oPkQ"
+	digest := sha256.Sum256([]byte(fmt.Sprintf("%d:%s", userID, slug)))
+	comment := fmt.Sprintf("SGB-%d-%s", userID, strings.ToUpper(hex.EncodeToString(digest[:3])))
+	return text.Message(lang, text.MessageUSDTPaymentInstructions, demoPlanLabel(lang, slug), amount, address, comment)
+}
+
+func demoPlanLabel(lang, slug string) string {
+	switch slug {
+	case "1m":
+		return text.Button(lang, text.ButtonSubscribeOneMonth)
+	case "3m":
+		return text.Button(lang, text.ButtonSubscribeThreeMonths)
+	case "6m":
+		return text.Button(lang, text.ButtonSubscribeSixMonths)
+	default:
+		return slug
+	}
 }
 
 func adminKeyboard() models.ReplyMarkup {

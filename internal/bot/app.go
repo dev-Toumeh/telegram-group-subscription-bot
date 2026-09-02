@@ -19,77 +19,85 @@ import (
 	"wiki-subscription/internal/analytics"
 	"wiki-subscription/internal/db"
 	"wiki-subscription/internal/payment"
+	"wiki-subscription/internal/paymentvideo"
 	"wiki-subscription/internal/subscription"
 	"wiki-subscription/internal/text"
 	descriptiontranslation "wiki-subscription/internal/translation"
 )
 
 type Config struct {
-	Token                   string
-	PrivateChannelID        string
-	OwnerID                 int64
-	DefaultLanguage         string
-	DatabasePath            string
-	BinanceAPIKey           string
-	BinanceAPISecret        string
-	Plan1MUSDC              string
-	Plan3MUSDC              string
-	Plan6MUSDC              string
-	Plan1MTON               string
-	Plan3MTON               string
-	Plan6MTON               string
-	Plan1MStars             string
-	Plan3MStars             string
-	Plan6MStars             string
-	TONReceiveAddress       string
-	TONAPIKey               string
-	TONAPIBaseURL           string
-	GiftStoreLink           string
-	PlanGiftStoreLinks      map[string]string
-	PlanPurchaseVideos      map[string]string
-	PromoVideoFileID        string
-	PurchaseVideoFileID     string
-	LocalizedPromoVideos    map[string]string
-	LocalizedPurchaseVideos map[string]string
-	VerificationImageID     string
-	GiftCodeImageID         string
-	GoogleCloudProject      string
-	DebugLog                bool
-	DevEnableTON            bool
-	DemoMode                bool
-	DemoExpiresAt           time.Time
+	Token                string
+	PrivateChannelID     string
+	OwnerID              int64
+	DefaultLanguage      string
+	DatabasePath         string
+	BinanceAPIKey        string
+	BinanceAPISecret     string
+	Plan1MUSDC           string
+	Plan3MUSDC           string
+	Plan6MUSDC           string
+	Plan1MTON            string
+	Plan3MTON            string
+	Plan6MTON            string
+	Plan1MUSDT           string
+	Plan3MUSDT           string
+	Plan6MUSDT           string
+	Plan1MStars          string
+	Plan3MStars          string
+	Plan6MStars          string
+	TONReceiveAddress    string
+	TONAPIKey            string
+	TONAPIBaseURL        string
+	GiftStoreLink        string
+	PlanGiftStoreLinks   map[string]string
+	PromoVideoFileID     string
+	LocalizedPromoVideos map[string]string
+	VerificationImageID  string
+	GiftCodeImageID      string
+	GoogleCloudProject   string
+	DebugLog             bool
+	DevEnableTON         bool
+	DemoMode             bool
+	DemoExpiresAt        time.Time
 }
 
 type DemoRuntimeOptions struct {
-	BotToken       string
-	ChannelID      string
-	DatabasePath   string
-	SessionExpires time.Time
-	Plan1M         string
-	Plan3M         string
-	Plan6M         string
+	BotToken             string
+	ChannelID            string
+	DatabasePath         string
+	SessionExpires       time.Time
+	Plan1M               string
+	Plan3M               string
+	Plan6M               string
+	PaymentVideoResolver *paymentvideo.Resolver
+	PaymentVideoCache    *paymentvideo.FileIDCache
 }
 
+const demoDefaultGiftStoreLinks = `https://www.eneba.com/store/binance-gift-cards
+https://www.g2a.com/best-deals/binance-gift-cards
+https://fleximart.ae/product-category/binance-usdc
+https://giftycode.com/product-category/cryptocurrency/binance/
+https://baxity.com/store/product-category/prepaid-cards/binance-prepaid-cards/
+https://ar-pay.com/en/category/binance
+https://arabgiftcard.com/ar/categories/binance`
+
 type App struct {
-	cfg        Config
-	db         *db.DB
-	bot        *tgbot.Bot
-	analytics  *analytics.Service
-	payment    *payment.LinkService
-	flow       *payment.FlowService
-	plans      *subscription.Catalog
-	ton        *payment.TONClient
-	demoInvite string
-	translator descriptiontranslation.Service
+	cfg                 Config
+	db                  *db.DB
+	bot                 *tgbot.Bot
+	analytics           *analytics.Service
+	payment             *payment.LinkService
+	flow                *payment.FlowService
+	plans               *subscription.Catalog
+	ton                 *payment.TONClient
+	demoInvite          string
+	translator          descriptiontranslation.Service
+	paymentVideos       *paymentvideo.Resolver
+	paymentVideoFileIDs *paymentvideo.FileIDCache
 }
 
 func NewApp(ctx context.Context) (*App, error) {
-	return NewAppFromEnvFile(ctx, ".env.production")
-}
-
-// NewAppFromEnvFile starts the production runtime from its dedicated env file.
-func NewAppFromEnvFile(ctx context.Context, envFile string) (*App, error) {
-	_ = godotenv.Load(envFile)
+	_ = godotenv.Load(".env")
 
 	cfg, err := loadConfig()
 	if err != nil {
@@ -110,11 +118,13 @@ func NewAppFromEnvFile(ctx context.Context, envFile string) (*App, error) {
 	}
 
 	app := &App{
-		cfg:       cfg,
-		db:        database,
-		analytics: analytics.NewService(database),
-		payment:   payment.NewLinkService(cfg.PrivateChannelID),
-		ton:       payment.NewTONClient(cfg.TONAPIBaseURL, cfg.TONAPIKey),
+		cfg:                 cfg,
+		db:                  database,
+		analytics:           analytics.NewService(database),
+		payment:             payment.NewLinkService(cfg.PrivateChannelID),
+		ton:                 payment.NewTONClient(cfg.TONAPIBaseURL, cfg.TONAPIKey),
+		paymentVideos:       paymentvideo.New(""),
+		paymentVideoFileIDs: paymentvideo.NewFileIDCache(),
 	}
 	if strings.TrimSpace(cfg.GoogleCloudProject) != "" {
 		translator, translationErr := descriptiontranslation.NewGoogleService(ctx, cfg.GoogleCloudProject)
@@ -126,7 +136,7 @@ func NewAppFromEnvFile(ctx context.Context, envFile string) (*App, error) {
 	} else {
 		log.Printf("[TRANSLATION] disabled reason=GOOGLE_CLOUD_PROJECT_missing")
 	}
-	plans := subscription.NewCatalogWithPayments(cfg.Plan1MUSDC, cfg.Plan3MUSDC, cfg.Plan6MUSDC, cfg.Plan1MTON, cfg.Plan3MTON, cfg.Plan6MTON, cfg.Plan1MStars, cfg.Plan3MStars, cfg.Plan6MStars)
+	plans := subscription.NewCatalogWithAllPayments(cfg.Plan1MUSDC, cfg.Plan3MUSDC, cfg.Plan6MUSDC, cfg.Plan1MTON, cfg.Plan3MTON, cfg.Plan6MTON, cfg.Plan1MUSDT, cfg.Plan3MUSDT, cfg.Plan6MUSDT, cfg.Plan1MStars, cfg.Plan3MStars, cfg.Plan6MStars)
 	app.plans = plans
 	binance := payment.NewBinanceClient(cfg.BinanceAPIKey, cfg.BinanceAPISecret, cfg.DebugLog)
 	app.flow = payment.NewFlowService(database, binance, app.payment, plans)
@@ -169,10 +179,12 @@ func NewDemoRuntime(ctx context.Context, options DemoRuntimeOptions) (*App, erro
 	cfg := Config{
 		Token: options.BotToken, PrivateChannelID: options.ChannelID, DatabasePath: options.DatabasePath,
 		DefaultLanguage: "en", Plan1MUSDC: options.Plan1M, Plan3MUSDC: options.Plan3M, Plan6MUSDC: options.Plan6M,
+		Plan1MUSDT: options.Plan1M, Plan3MUSDT: options.Plan3M, Plan6MUSDT: options.Plan6M,
 		Plan1MStars: options.Plan1M, Plan3MStars: options.Plan3M, Plan6MStars: options.Plan6M,
+		GiftStoreLink:      demoDefaultGiftStoreLinks,
 		GoogleCloudProject: os.Getenv("GOOGLE_CLOUD_PROJECT"),
-		DemoMode:           true, DemoExpiresAt: options.SessionExpires, PlanGiftStoreLinks: map[string]string{}, PlanPurchaseVideos: map[string]string{},
-		LocalizedPromoVideos: map[string]string{}, LocalizedPurchaseVideos: map[string]string{},
+		DemoMode:           true, DemoExpiresAt: options.SessionExpires, PlanGiftStoreLinks: map[string]string{},
+		LocalizedPromoVideos: map[string]string{},
 	}
 	database, err := db.Open(cfg.DatabasePath)
 	if err != nil {
@@ -191,9 +203,17 @@ func NewDemoRuntime(ctx context.Context, options DemoRuntimeOptions) (*App, erro
 		_ = database.Close()
 		return nil, err
 	}
-	plans := subscription.NewCatalogWithPayments(cfg.Plan1MUSDC, cfg.Plan3MUSDC, cfg.Plan6MUSDC, "", "", "", cfg.Plan1MStars, cfg.Plan3MStars, cfg.Plan6MStars)
+	plans := subscription.NewCatalogWithAllPayments(cfg.Plan1MUSDC, cfg.Plan3MUSDC, cfg.Plan6MUSDC, "", "", "", cfg.Plan1MUSDT, cfg.Plan3MUSDT, cfg.Plan6MUSDT, cfg.Plan1MStars, cfg.Plan3MStars, cfg.Plan6MStars)
 	binance := payment.NewBinanceClient("", "", false)
-	app := &App{cfg: cfg, db: database, bot: api, analytics: analytics.NewService(database), payment: payment.NewLinkService(cfg.PrivateChannelID), ton: payment.NewTONClient("", ""), plans: plans, flow: payment.NewFlowService(database, binance, payment.NewLinkService(cfg.PrivateChannelID), plans)}
+	resolver := options.PaymentVideoResolver
+	if resolver == nil {
+		resolver = paymentvideo.New("")
+	}
+	fileIDs := options.PaymentVideoCache
+	if fileIDs == nil {
+		fileIDs = paymentvideo.NewFileIDCache()
+	}
+	app := &App{cfg: cfg, db: database, bot: api, analytics: analytics.NewService(database), payment: payment.NewLinkService(cfg.PrivateChannelID), ton: payment.NewTONClient("", ""), plans: plans, flow: payment.NewFlowService(database, binance, payment.NewLinkService(cfg.PrivateChannelID), plans), paymentVideos: resolver, paymentVideoFileIDs: fileIDs}
 	if strings.TrimSpace(cfg.GoogleCloudProject) != "" {
 		translator, translationErr := descriptiontranslation.NewGoogleService(ctx, cfg.GoogleCloudProject)
 		if translationErr != nil {
@@ -209,6 +229,10 @@ func NewDemoRuntime(ctx context.Context, options DemoRuntimeOptions) (*App, erro
 }
 
 func (a *App) HandleDemoUpdate(ctx context.Context, update *models.Update) {
+	if update.ChatJoinRequest != nil {
+		a.handleChatJoinRequest(ctx, update.ChatJoinRequest)
+		return
+	}
 	if update.Message != nil {
 		a.handleMessage(ctx, a.bot, update)
 		return
@@ -358,6 +382,9 @@ func loadConfig() (Config, error) {
 		Plan1MTON:         os.Getenv("PLAN_1M_TON"),
 		Plan3MTON:         os.Getenv("PLAN_3M_TON"),
 		Plan6MTON:         os.Getenv("PLAN_6M_TON"),
+		Plan1MUSDT:        os.Getenv("PLAN_1M_USDT"),
+		Plan3MUSDT:        os.Getenv("PLAN_3M_USDT"),
+		Plan6MUSDT:        os.Getenv("PLAN_6M_USDT"),
 		Plan1MStars:       os.Getenv("PLAN_1M_STARS"),
 		Plan3MStars:       os.Getenv("PLAN_3M_STARS"),
 		Plan6MStars:       os.Getenv("PLAN_6M_STARS"),
@@ -370,20 +397,13 @@ func loadConfig() (Config, error) {
 			"3m": os.Getenv("PLAN_3M_GIFT_STORE_LINK"),
 			"6m": os.Getenv("PLAN_6M_GIFT_STORE_LINK"),
 		},
-		PlanPurchaseVideos: map[string]string{
-			"1m": os.Getenv("PLAN_1M_PURCHASE_VIDEO_FILE_ID"),
-			"3m": os.Getenv("PLAN_3M_PURCHASE_VIDEO_FILE_ID"),
-			"6m": os.Getenv("PLAN_6M_PURCHASE_VIDEO_FILE_ID"),
-		},
-		LocalizedPromoVideos:    map[string]string{},
-		LocalizedPurchaseVideos: map[string]string{},
-		PromoVideoFileID:        os.Getenv("PROMO_VIDEO_FILE_ID"),
-		PurchaseVideoFileID:     os.Getenv("PURCHASE_VIDEO_FILE_ID"),
-		VerificationImageID:     os.Getenv("VERIFICATION_CODE_IMAGE_FILE_ID"),
-		GiftCodeImageID:         os.Getenv("GIFT_CODE_IMAGE_FILE_ID"),
-		GoogleCloudProject:      os.Getenv("GOOGLE_CLOUD_PROJECT"),
-		DebugLog:                parseBool(os.Getenv("DEBUG_LOG")),
-		DevEnableTON:            parseBool(os.Getenv("DEV_ENABLE_TON")),
+		LocalizedPromoVideos: map[string]string{},
+		PromoVideoFileID:     os.Getenv("PROMO_VIDEO_FILE_ID"),
+		VerificationImageID:  os.Getenv("VERIFICATION_CODE_IMAGE_FILE_ID"),
+		GiftCodeImageID:      os.Getenv("GIFT_CODE_IMAGE_FILE_ID"),
+		GoogleCloudProject:   os.Getenv("GOOGLE_CLOUD_PROJECT"),
+		DebugLog:             parseBool(os.Getenv("DEBUG_LOG")),
+		DevEnableTON:         parseBool(os.Getenv("DEV_ENABLE_TON")),
 	}
 
 	if cfg.Token == "" {
@@ -415,6 +435,15 @@ func loadRuntimeSettings(ctx context.Context, database *db.DB, cfg *Config) erro
 	if cfg.Plan6MTON, err = database.Setting(ctx, "plan_6m_ton", cfg.Plan6MTON); err != nil {
 		return err
 	}
+	if cfg.Plan1MUSDT, err = database.Setting(ctx, "plan_1m_usdt", cfg.Plan1MUSDT); err != nil {
+		return err
+	}
+	if cfg.Plan3MUSDT, err = database.Setting(ctx, "plan_3m_usdt", cfg.Plan3MUSDT); err != nil {
+		return err
+	}
+	if cfg.Plan6MUSDT, err = database.Setting(ctx, "plan_6m_usdt", cfg.Plan6MUSDT); err != nil {
+		return err
+	}
 	if cfg.Plan1MStars, err = database.Setting(ctx, "plan_1m_stars", cfg.Plan1MStars); err != nil {
 		return err
 	}
@@ -428,24 +457,19 @@ func loadRuntimeSettings(ctx context.Context, database *db.DB, cfg *Config) erro
 		return err
 	}
 	for _, slug := range []string{"1m", "3m", "6m"} {
-		if cfg.PlanGiftStoreLinks[slug], err = database.Setting(ctx, planSettingKey(slug, "gift_store_link"), cfg.PlanGiftStoreLinks[slug]); err != nil {
-			return err
+		fallback := cfg.PlanGiftStoreLinks[slug]
+		if strings.TrimSpace(fallback) == "" {
+			fallback = cfg.GiftStoreLink
 		}
-		if cfg.PlanPurchaseVideos[slug], err = database.Setting(ctx, planSettingKey(slug, "purchase_video"), cfg.PlanPurchaseVideos[slug]); err != nil {
+		if cfg.PlanGiftStoreLinks[slug], err = database.Setting(ctx, planSettingKey(slug, "gift_store_link"), fallback); err != nil {
 			return err
 		}
 	}
 	if cfg.PromoVideoFileID, err = database.Setting(ctx, "promotional_video", cfg.PromoVideoFileID); err != nil {
 		return err
 	}
-	if cfg.PurchaseVideoFileID, err = database.Setting(ctx, "purchase_video", cfg.PurchaseVideoFileID); err != nil {
-		return err
-	}
 	for _, lang := range text.SupportedLanguageCodes() {
 		if cfg.LocalizedPromoVideos[lang], err = database.Setting(ctx, "promotional_video:"+lang, ""); err != nil {
-			return err
-		}
-		if cfg.LocalizedPurchaseVideos[lang], err = database.Setting(ctx, "purchase_video:"+lang, ""); err != nil {
 			return err
 		}
 	}
@@ -637,27 +661,6 @@ func (a *App) setMediaSetting(ctx context.Context, key, fileID string) error {
 			a.cfg.LocalizedPromoVideos[lang] = fileID
 		}
 		return nil
-	case "purchase_video":
-		a.cfg.PurchaseVideoFileID = fileID
-		if a.cfg.LocalizedPurchaseVideos == nil {
-			a.cfg.LocalizedPurchaseVideos = map[string]string{}
-		}
-		for _, lang := range text.SupportedLanguageCodes() {
-			if err := a.db.SetSetting(ctx, "purchase_video:"+lang, fileID); err != nil {
-				return err
-			}
-			a.cfg.LocalizedPurchaseVideos[lang] = fileID
-		}
-		return nil
-	case "plan_1m_purchase_video":
-		a.cfg.PlanPurchaseVideos["1m"] = fileID
-		return nil
-	case "plan_3m_purchase_video":
-		a.cfg.PlanPurchaseVideos["3m"] = fileID
-		return nil
-	case "plan_6m_purchase_video":
-		a.cfg.PlanPurchaseVideos["6m"] = fileID
-		return nil
 	default:
 		return nil
 	}
@@ -709,6 +712,18 @@ func (a *App) setSubscriptionOption(ctx context.Context, key, value string) erro
 	case "plan_6m_stars":
 		a.cfg.Plan6MStars = value
 		a.plans.SetStarsAmount("6m", value)
+		return nil
+	case "plan_1m_usdt":
+		a.cfg.Plan1MUSDT = value
+		a.plans.SetUSDTAmount("1m", value)
+		return nil
+	case "plan_3m_usdt":
+		a.cfg.Plan3MUSDT = value
+		a.plans.SetUSDTAmount("3m", value)
+		return nil
+	case "plan_6m_usdt":
+		a.cfg.Plan6MUSDT = value
+		a.plans.SetUSDTAmount("6m", value)
 		return nil
 	case "gift_store_link":
 		a.cfg.GiftStoreLink = value
