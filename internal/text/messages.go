@@ -1,13 +1,21 @@
 package text
 
+import "strings"
+
 const menuDivider = "\n-----------------------------------------------------------------------\n"
+
+// WithMenuDivider gives user-facing landing captions the same stable width as
+// the admin sections without making the divider part of the editable text.
+func WithMenuDivider(value string) string {
+	return strings.TrimSpace(value) + menuDivider
+}
 
 const (
 	MessageWelcome                       Key = "message_welcome"
+	MessagePromoDescription              Key = "message_promo_description"
 	MessageLandingPageTitle              Key = "message_landing_page_title"
 	MessageLandingPageDescriptionPrompt  Key = "message_landing_page_description_prompt"
 	MessageCurrentLandingPageDescription Key = "message_current_landing_page_description"
-	MessagePurchaseInfo                  Key = "message_purchase_info"
 	MessageLinkFallback                  Key = "message_link_fallback"
 	MessageAdminOnly                     Key = "message_admin_only"
 	MessageAdminMenu                     Key = "message_admin_menu"
@@ -31,9 +39,7 @@ const (
 	MessageSubscriptionExpired           Key = "message_subscription_expired"
 	MessageVisitsTitle                   Key = "message_visits_title"
 	MessagePromoVideoMissing             Key = "message_promo_video_missing"
-	MessagePurchaseVideoMissing          Key = "message_purchase_video_missing"
 	MessageSendPromoVideo                Key = "message_send_promo_video"
-	MessageSendPurchaseVideo             Key = "message_send_purchase_video"
 	MessageSendVerificationImage         Key = "message_send_verification_image"
 	MessageSendGiftCodeImage             Key = "message_send_gift_code_image"
 	MessageSendPlanPrice                 Key = "message_send_plan_price"
@@ -43,28 +49,25 @@ const (
 	MessageGiftCardCredentialsRequired   Key = "message_gift_card_credentials_required"
 	MessageUSDTCredentialsRequired       Key = "message_usdt_credentials_required"
 	MessageSendGiftStoreLink             Key = "message_send_gift_store_link"
-	MessageGiftCardDescriptionPrompt     Key = "message_gift_card_description_prompt"
-	MessageCurrentGiftCardDescription    Key = "message_current_gift_card_description"
+	MessageManageGiftStoreLinks          Key = "message_manage_gift_store_links"
+	MessageInvalidGiftStoreLinks         Key = "message_invalid_gift_store_links"
 	MessageGiftCardDescription           Key = "message_gift_card_description"
 	MessageGiftCardPaymentDetails        Key = "message_gift_card_payment_details"
+	MessageGiftCardPaymentNoStores       Key = "message_gift_card_payment_no_stores"
 	MessageSubscriptionOptionSaved       Key = "message_subscription_option_saved"
 	MessageVideoSavedPromo               Key = "message_video_saved_promo"
-	MessageVideoSavedPurchase            Key = "message_video_saved_purchase"
 	MessageImageSavedVerification        Key = "message_image_saved_verification"
 	MessageImageSavedGiftCode            Key = "message_image_saved_gift_code"
 	MessageExpectedVideo                 Key = "message_expected_video"
 	MessageExpectedImage                 Key = "message_expected_image"
 	MessageFlowCancelled                 Key = "message_flow_cancelled"
 	MessagePlanAmountMissing             Key = "message_plan_amount_missing"
-	MessageSendReference                 Key = "message_send_reference"
-	MessageReferenceVerified             Key = "message_reference_verified"
 	MessageReferenceInvalid              Key = "message_reference_invalid"
 	MessageCodeInvalid                   Key = "message_code_invalid"
 	MessageVerificationCodeInvalid       Key = "message_verification_code_invalid"
 	MessageGiftCodeInvalid               Key = "message_gift_code_invalid"
 	MessageInvalidLimitHit               Key = "message_invalid_limit_hit"
 	MessageVerifyLimitHit                Key = "message_verify_limit_hit"
-	MessageAmountMismatch                Key = "message_amount_mismatch"
 	MessageUnsupportedToken              Key = "message_unsupported_token"
 	MessageAmountTooLow                  Key = "message_amount_too_low"
 	MessageSendRedeemCode                Key = "message_send_redeem_code"
@@ -83,7 +86,6 @@ const (
 	MessageRevenueOverview               Key = "message_revenue_overview"
 	MessagePurchasesOverview             Key = "message_purchases_overview"
 	MessagePromptSendCode                Key = "message_prompt_send_code"
-	MessageSendVerificationCode          Key = "message_send_verification_code"
 	MessageSendReferenceFirst            Key = "message_send_reference_first"
 	MessageSendGiftCodeDirect            Key = "message_send_gift_code_direct"
 	MessageGiftCodeBeforeVerify          Key = "message_gift_code_before_verify"
@@ -112,6 +114,13 @@ var messages = map[Key]map[Lang]string{
 		ES: "Bienvenido" + menuDivider + "Elige el plan de suscripción adecuado.",
 		FR: "Bienvenue" + menuDivider + "Choisissez l'abonnement qui vous convient.",
 	},
+	MessagePromoDescription: {
+		AR: "احصل على وصول كامل إلى أرشيف ضخم يضم مئات الصور والفيديوهات الحصرية والنادرة لأقدام مشاهير العرب، بحر من المحتوى المميز والحصري، لقطات وصور يصعب العثور عليها في أي مكان آخر.",
+		DE: "Dieses Werbevideo gibt einen kurzen Überblick über den Dienst.",
+		EN: "This promotional video gives a quick overview of the service.",
+		ES: "Este vídeo promocional ofrece un resumen rápido del servicio.",
+		FR: "Cette vidéo promotionnelle présente rapidement le service.",
+	},
 	MessageLandingPageTitle: {
 		AR: "صفحة البداية" + menuDivider + "اختر ما تريد تحديثه.",
 		DE: "Startseite" + menuDivider + "Wähle aus, was du aktualisieren möchtest.",
@@ -132,13 +141,6 @@ var messages = map[Key]map[Lang]string{
 		EN: "Current landing page description",
 		ES: "Descripción actual de la página de inicio",
 		FR: "Description actuelle de la page d'accueil",
-	},
-	MessagePurchaseInfo: {
-		AR: "الدفع ببطاقة الهدية\n\nنقبل فقط بطاقات هدايا Binance USDC.\n\nشاهد الفيديو لتفهم كيف تتم العملية. الأمر سهل جدًا.",
-		DE: "Dieses Video erklärt den Kaufvorgang. Wähle anschließend ein Abonnement.",
-		EN: "Watch this video to understand the purchase flow. For now, clicking any plan will send you the link directly.",
-		ES: "Mira este vídeo para entender el proceso de compra y elige un plan.",
-		FR: "Regardez cette vidéo pour comprendre l'achat, puis choisissez un abonnement.",
 	},
 	MessageLinkFallback: {
 		AR: "هذا هو الرابط الحالي:\n%s",
@@ -197,11 +199,11 @@ var messages = map[Key]map[Lang]string{
 		FR: "Options d'abonnement" + menuDivider + "Choisissez l'abonnement à modifier.",
 	},
 	MessagePlanSubscriptionOptions: {
-		AR: "خيارات %s" + menuDivider + "سعر بطاقة الهدية: %s\nالسعر بالنجوم: %s\nسعر عملة USDT: %s\nفيديو الشراء: %s\nرابط متجر الهدية:\n%s",
-		DE: "%s Optionen" + menuDivider + "Geschenkkartenpreis: %s\nStars-Preis: %s\nUSDT-Kryptopreis: %s\nKaufvideo: %s\nShop-Link:\n%s",
-		EN: "%s options" + menuDivider + "Gift Card Price: %s\nStars Price: %s\nCrypto USDT Price: %s\nPurchase video: %s\nGift store link:\n%s",
-		ES: "Opciones de %s" + menuDivider + "Precio de tarjeta regalo: %s\nPrecio en Stars: %s\nPrecio cripto USDT: %s\nVídeo de compra: %s\nEnlace de tienda:\n%s",
-		FR: "Options %s" + menuDivider + "Prix de la carte cadeau : %s\nPrix en Stars : %s\nPrix crypto USDT : %s\nVidéo d'achat : %s\nLien boutique :\n%s",
+		AR: "خيارات %s" + menuDivider + "سعر بطاقة الهدية: %s\nالسعر بالنجوم: %s\nسعر عملة USDT: %s\nرابط متجر الهدية:\n%s",
+		DE: "%s Optionen" + menuDivider + "Geschenkkartenpreis: %s\nStars-Preis: %s\nUSDT-Kryptopreis: %s\nShop-Link:\n%s",
+		EN: "%s options" + menuDivider + "Gift Card Price: %s\nStars Price: %s\nCrypto USDT Price: %s\nGift store link:\n%s",
+		ES: "Opciones de %s" + menuDivider + "Precio de tarjeta regalo: %s\nPrecio en Stars: %s\nPrecio cripto USDT: %s\nEnlace de tienda:\n%s",
+		FR: "Options %s" + menuDivider + "Prix de la carte cadeau : %s\nPrix en Stars : %s\nPrix crypto USDT : %s\nLien boutique :\n%s",
 	},
 	MessageManualLinksTitle: {
 		AR: "روابط البيع اليدوي" + menuDivider + "اختر مدة الاشتراك لإنشاء رابط بيع يدوي. الرابط صالح لأول مستخدم يدخل منه فقط.",
@@ -301,26 +303,12 @@ var messages = map[Key]map[Lang]string{
 		ES: "El vídeo promocional aún no está configurado. Este es un mensaje temporal.",
 		FR: "La vidéo promotionnelle n'est pas encore configurée. Ceci est un message temporaire.",
 	},
-	MessagePurchaseVideoMissing: {
-		AR: "لم يتم ضبط فيديو الشراء بعد. هذه رسالة تجريبية مكانه.",
-		DE: "Das Kaufvideo ist noch nicht eingerichtet. Dies ist eine vorübergehende Ersatznachricht.",
-		EN: "The purchase video is not configured yet. This is a temporary fallback message.",
-		ES: "El vídeo de compra aún no está configurado. Este es un mensaje temporal.",
-		FR: "La vidéo d'achat n'est pas encore configurée. Ceci est un message temporaire.",
-	},
 	MessageSendPromoVideo: {
 		AR: "أرسل الآن الفيديو الترويجي في هذه المحادثة.",
 		DE: "Sende jetzt das Werbevideo in diesem Chat.",
 		EN: "Send the promotional video in this chat now.",
 		ES: "Envía ahora el vídeo promocional en este chat.",
 		FR: "Envoyez maintenant la vidéo promotionnelle dans ce chat.",
-	},
-	MessageSendPurchaseVideo: {
-		AR: "أرسل الآن فيديو الشراء في هذه المحادثة.",
-		DE: "Sende jetzt das Kaufvideo in diesem Chat.",
-		EN: "Send the purchase video in this chat now.",
-		ES: "Envía ahora el vídeo de compra en este chat.",
-		FR: "Envoyez maintenant la vidéo d'achat dans ce chat.",
 	},
 	MessageSendVerificationImage: {
 		AR: "أرسل الآن صورة توضح كود التحقق في هذه المحادثة.",
@@ -337,11 +325,11 @@ var messages = map[Key]map[Lang]string{
 		FR: "Envoyez maintenant l'image expliquant le code cadeau.",
 	},
 	MessageSendPlanPrice: {
-		AR: "أرسل السعر الجديد بالدولار USDC لهذه الخطة. مثال: 25",
-		DE: "Sende den neuen USDC-Preis für diesen Plan. Beispiel: 25",
-		EN: "Send the new USDC price for this plan. Example: 25",
-		ES: "Envía el nuevo precio en USDC para este plan. Ejemplo: 25",
-		FR: "Envoyez le nouveau prix USDC de cet abonnement. Exemple : 25",
+		AR: "أرسل المبلغ المطلوب الجديد بالدولار لهذه الخطة. مثال: 25",
+		DE: "Sende den neuen erforderlichen Dollarbetrag für diesen Plan. Beispiel: 25",
+		EN: "Send the new required dollar amount for this plan. Example: 25",
+		ES: "Envía el nuevo importe requerido en dólares para este plan. Ejemplo: 25",
+		FR: "Envoyez le nouveau montant requis en dollars pour cet abonnement. Exemple : 25",
 	},
 	MessageSendPlanStarsPrice: {
 		AR: "أرسل السعر الجديد بنجوم تيليجرام لهذه الخطة. مثال: 500",
@@ -367,39 +355,46 @@ var messages = map[Key]map[Lang]string{
 		AR: "⚠️ اضبط بيانات اعتماد محفظة Telegram، ثم عيّنها إلى هذا البوت ضمن My Bots.", DE: "⚠️ Richte die Telegram-Wallet-Zugangsdaten ein und weise sie dann diesem Bot unter My Bots zu.", EN: "⚠️ Set up your Telegram Wallet credentials, then assign them to this bot under My Bots.", ES: "⚠️ Configura las credenciales de Telegram Wallet y asígnalas a este bot en My Bots.", FR: "⚠️ Configurez les identifiants Telegram Wallet, puis attribuez-les à ce bot dans My Bots.",
 	},
 	MessageSendGiftStoreLink: {
-		AR: "أرسل رابط المتجر الذي يمكن للمستخدم شراء بطاقة الهدية منه.",
-		DE: "Sende den Shop-Link, über den Benutzer die Geschenkkarte kaufen können.",
-		EN: "Send the store link where the user can buy the gift card.",
-		ES: "Envía el enlace de la tienda donde se puede comprar la tarjeta regalo.",
-		FR: "Envoyez le lien de la boutique où acheter la carte cadeau.",
+		AR: "أرسل رابط متجر بطاقة هدايا واحداً. يمكنك استخدام الصيغة: اسم المتجر | https://example.com",
+		DE: "Sende einen Geschenkkarten-Shop-Link. Format: Shopname | https://example.com",
+		EN: "Send one Gift Card store link. Format: Store name | https://example.com",
+		ES: "Envía un enlace de tienda. Formato: Nombre | https://example.com",
+		FR: "Envoyez un lien de boutique. Format : Nom | https://example.com",
 	},
-	MessageGiftCardDescriptionPrompt: {
-		AR: "أرسل وصف الدفع ببطاقة الهدية الذي سيظهر للمستخدمين. سنكتشف لغة النص تلقائيًا ونترجمه إلى جميع اللغات المدعومة.",
-		DE: "Sende die Beschreibung der Geschenkkartenzahlung. Die Sprache wird erkannt und automatisch in alle unterstützten Sprachen übersetzt.",
-		EN: "Send the gift-card payment description shown to users. Its language will be detected and translated into every supported language automatically.",
-		ES: "Envía la descripción del pago con tarjeta regalo. Detectaremos el idioma y la traduciremos automáticamente.",
-		FR: "Envoyez la description du paiement par carte cadeau. Sa langue sera détectée et le texte traduit automatiquement.",
+	MessageManageGiftStoreLinks: {
+		AR: "روابط متاجر بطاقات الهدايا لخطة %s\n\n%s\n\nأضف روابط جديدة أو احذف رابطاً محفوظاً.",
+		DE: "Geschenkkarten-Shops für %s\n\n%s\n\nFüge Links hinzu oder lösche einen gespeicherten Link.",
+		EN: "Gift Card store links for %s\n\n%s\n\nAdd a new link or delete a saved link.",
+		ES: "Enlaces de tiendas para %s\n\n%s\n\nAñade un enlace o elimina uno guardado.",
+		FR: "Liens des boutiques pour %s\n\n%s\n\nAjoutez un lien ou supprimez un lien enregistré.",
 	},
-	MessageCurrentGiftCardDescription: {
-		AR: "وصف الدفع ببطاقة الهدية الحالي",
-		DE: "Aktuelle Beschreibung der Geschenkkartenzahlung",
-		EN: "Current Gift Card payment description",
-		ES: "Descripción actual del pago con tarjeta regalo",
-		FR: "Description actuelle du paiement par carte cadeau",
+	MessageInvalidGiftStoreLinks: {
+		AR: "أرسل من 1 إلى 8 روابط صحيحة تبدأ بـ https:// أو http://، رابطاً واحداً في كل سطر.",
+		DE: "Sende 1 bis 8 gültige Links, die mit https:// oder http:// beginnen – einen pro Zeile.",
+		EN: "Send 1 to 8 valid links beginning with https:// or http://, one per line.",
+		ES: "Envía entre 1 y 8 enlaces válidos que empiecen por https:// o http://, uno por línea.",
+		FR: "Envoyez de 1 à 8 liens valides commençant par https:// ou http://, un par ligne.",
 	},
 	MessageGiftCardDescription: {
-		AR: "الدفع ببطاقة الهدية\n\nنقبل فقط بطاقات هدايا Binance USDC أو USDT.\n\nشاهد الفيديو لتفهم كيف تتم العملية. الأمر سهل جدًا.\n\nبمجرد إرسال كود الهدية بنجاح ستحصل على رابط الانضمام إلى القناة الخاصة.",
-		DE: "Zahlung per Geschenkkarte\n\nWir akzeptieren nur Binance-Geschenkkarten in USDC/USDT.\n\nDas Video erklärt den einfachen Ablauf.\n\nNach erfolgreicher Eingabe erhältst du den Einladungslink zum privaten Kanal.",
-		EN: "Gift card payment\n\nWe only accept Binance USDC/USDT gift cards.\n\nWatch the video to understand how the process works. It is simple.\n\nOnce the gift code is submitted successfully, you will receive the private channel invite link.",
-		ES: "Pago con tarjeta regalo\n\nSolo aceptamos tarjetas Binance USDC/USDT.\n\nMira el vídeo para entender el sencillo proceso.\n\nTras enviar correctamente el código recibirás el enlace del canal privado.",
-		FR: "Paiement par carte cadeau\n\nNous acceptons uniquement les cartes Binance USDC/USDT.\n\nRegardez la vidéo pour comprendre la procédure.\n\nAprès l'envoi du code, vous recevrez le lien du canal privé.",
+		AR: "الدفع ببطاقة الهدية\n\nنقبل فقط بطاقات هدايا Binance بعملة %s.\n\nشاهد الفيديو لتفهم كيف تتم العملية. الأمر سهل جدًا.\n\nبمجرد إرسال كود الهدية بنجاح ستحصل على رابط الانضمام إلى القناة الخاصة.",
+		DE: "Zahlung per Geschenkkarte\n\nWir akzeptieren nur Binance-Geschenkkarten in %s.\n\nDas Video erklärt den einfachen Ablauf.\n\nNach erfolgreicher Eingabe erhältst du den Einladungslink zum privaten Kanal.",
+		EN: "Gift card payment\n\nWe only accept Binance %s gift cards.\n\nWatch the video to understand how the process works. It is simple.\n\nOnce the gift code is submitted successfully, you will receive the private channel invite link.",
+		ES: "Pago con tarjeta regalo\n\nSolo aceptamos tarjetas regalo Binance en %s.\n\nMira el vídeo para entender el sencillo proceso.\n\nTras enviar correctamente el código recibirás el enlace del canal privado.",
+		FR: "Paiement par carte cadeau\n\nNous acceptons uniquement les cartes-cadeaux Binance en %s.\n\nRegardez la vidéo pour comprendre la procédure.\n\nAprès l'envoi du code, vous recevrez le lien du canal privé.",
 	},
 	MessageGiftCardPaymentDetails: {
-		AR: "المبلغ المطلوب: %s USDC\n\nيمكنك شراء بطاقة الهدية من هنا:\n%s",
-		DE: "Benötigter Betrag: %s USDC\n\nHier kannst du die Geschenkkarte kaufen:\n%s",
-		EN: "Required amount: %s USDC\n\nYou can buy the gift card here:\n%s",
-		ES: "Importe requerido: %s USDC\n\nPuedes comprar la tarjeta aquí:\n%s",
-		FR: "Montant requis : %s USDC\n\nVous pouvez acheter la carte ici :\n%s",
+		AR: "المبلغ المطلوب: %s $\n\nيمكنك شراء بطاقة الهدايا من أحد هذه المتاجر:\n%s",
+		DE: "Benötigter Betrag: %s $\n\nDu kannst die Geschenkkarte in einem dieser Shops kaufen:\n%s",
+		EN: "Required amount: %s $\n\nYou can buy the Gift Card from one of these stores:\n%s",
+		ES: "Importe requerido: %s $\n\nPuedes comprar la tarjeta en una de estas tiendas:\n%s",
+		FR: "Montant requis : %s $\n\nVous pouvez acheter la carte dans l'une de ces boutiques :\n%s",
+	},
+	MessageGiftCardPaymentNoStores: {
+		AR: "المبلغ المطلوب: %s $\n\nلم يتم إعداد روابط متاجر بطاقات الهدايا بعد.",
+		DE: "Benötigter Betrag: %s $\n\nEs wurden noch keine Geschenkkarten-Shops eingerichtet.",
+		EN: "Required amount: %s $\n\nGift Card store links have not been configured yet.",
+		ES: "Importe requerido: %s $\n\nAún no se han configurado enlaces de tiendas de tarjetas.",
+		FR: "Montant requis : %s $\n\nAucun lien de boutique de cartes n'a encore été configuré.",
 	},
 	MessageSubscriptionOptionSaved: {
 		AR: "تم حفظ خيار الاشتراك.",
@@ -414,13 +409,6 @@ var messages = map[Key]map[Lang]string{
 		EN: "Promotional video saved.",
 		ES: "Vídeo promocional guardado.",
 		FR: "Vidéo promotionnelle enregistrée.",
-	},
-	MessageVideoSavedPurchase: {
-		AR: "تم حفظ فيديو الشراء.",
-		DE: "Kaufvideo gespeichert.",
-		EN: "Purchase video saved.",
-		ES: "Vídeo de compra guardado.",
-		FR: "Vidéo d'achat enregistrée.",
 	},
 	MessageImageSavedVerification: {
 		AR: "تم حفظ صورة كود التحقق.",
@@ -464,20 +452,6 @@ var messages = map[Key]map[Lang]string{
 		ES: "El precio de este plan aún no está configurado.",
 		FR: "Le prix de cet abonnement n'est pas encore configuré.",
 	},
-	MessageSendReference: {
-		AR: "الدفع ببطاقة الهدية\n\nالمبلغ المطلوب: %s دولار\n\nنقبل فقط بطاقات هدايا Binance USDC.\n\nيمكنك شراء بطاقة الهدية من هنا:\n%s\n\nشاهد الفيديو لتفهم كيف تتم العملية. الأمر سهل جدًا.\n\nبمجرد إرسال كود الهدية بنجاح ستحصل على رابط الانضمام إلى القناة الخاصة.",
-		DE: "Geschenkkartenzahlung\n\nBetrag: %s USDC\n\nWir akzeptieren nur Binance-USDC-Karten.\n\nKauf-Link:\n%s\n\nNach erfolgreicher Eingabe erhältst du den Kanal-Link.",
-		EN: "Gift card payment\n\nRequired amount: %s USDC\n\nWe only accept Binance USDC gift cards.\n\nYou can buy the gift card here:\n%s\n\nWatch the video to understand how the process works. It is simple.\n\nOnce the gift code is submitted successfully, you will receive the private channel invite link.",
-		ES: "Pago con tarjeta regalo\n\nImporte: %s USDC\n\nSolo aceptamos tarjetas Binance USDC.\n\nCompra aquí:\n%s\n\nTras enviar el código recibirás el enlace del canal.",
-		FR: "Paiement par carte cadeau\n\nMontant : %s USDC\n\nNous acceptons uniquement les cartes Binance USDC.\n\nAchat :\n%s\n\nAprès l'envoi du code, vous recevrez le lien du canal.",
-	},
-	MessageReferenceVerified: {
-		AR: "✅ تم التحقق من كود التحقق بنجاح.\n\nالعملة: %s\nالمبلغ: %s دولار\n\nيرجى إرسال كود الهدية المرتبط بهذه البطاقة الآن.\n\nكود الهدية يتكوّن من 16 خانة من الأحرف والأرقام.\nمثال:\nA1B2C3D4E5F6G7H8",
-		DE: "✅ Verifizierung bestätigt.\n\nWährung: %s\nBetrag: %s USDC\n\nSende jetzt den 16-stelligen Geschenkcode.\nBeispiel:\nA1B2C3D4E5F6G7H8",
-		EN: "✅ Verification code confirmed.\n\nCurrency: %s\nAmount: %s USDC\n\nPlease send the related gift code now.\n\nThe gift code is 16 letters and numbers.\nExample:\nA1B2C3D4E5F6G7H8",
-		ES: "✅ Verificación confirmada.\n\nMoneda: %s\nImporte: %s USDC\n\nEnvía ahora el código regalo de 16 caracteres.\nEjemplo:\nA1B2C3D4E5F6G7H8",
-		FR: "✅ Vérification confirmée.\n\nDevise : %s\nMontant : %s USDC\n\nEnvoyez maintenant le code cadeau de 16 caractères.\nExemple :\nA1B2C3D4E5F6G7H8",
-	},
 	MessageReferenceInvalid: {
 		AR: "⚠️ تعذر التحقق من كود التحقق.\n\n🔢 تأكد من إرسال كود التحقق المكوّن من 16 رقمًا، ثم أرسله هنا مرة أخرى.\n\nمثال:\n1234567890123456\n\n🎁 إذا لم يكن كود التحقق متاحًا لديك، يمكنك الانتقال لإرسال كود الهدية من الزر بالأسفل.",
 		DE: "⚠️ Verifizierung fehlgeschlagen.\n\nSende den 16-stelligen Zahlencode erneut.\nBeispiel:\n1234567890123456\n\nOhne Code kannst du unten zum Geschenkcode wechseln.",
@@ -520,33 +494,26 @@ var messages = map[Key]map[Lang]string{
 		ES: "La verificación se pausó una hora tras dos intentos fallidos. También puedes contactarnos.",
 		FR: "La vérification est suspendue une heure après deux échecs. Vous pouvez aussi nous contacter.",
 	},
-	MessageAmountMismatch: {
-		AR: "هذه البطاقة لا تطابق المبلغ المطلوب. نقبل فقط بطاقات USDC بمبلغ لا يقل عن %s USDC.",
-		DE: "Die Karte passt nicht zum Plan.\nErforderlich: %s USDC\nGefunden: %s %s",
-		EN: "The gift card does not match the selected plan.\nRequired: %s USDC\nFound: %s %s",
-		ES: "La tarjeta no corresponde al plan.\nRequerido: %s USDC\nEncontrado: %s %s",
-		FR: "La carte ne correspond pas à l'abonnement.\nRequis : %s USDC\nTrouvé : %s %s",
-	},
 	MessageUnsupportedToken: {
-		AR: "الكود صالح لكن نوع العملة هو %s. نحن نقبل USDC فقط هنا. تواصل معنا برسالة مباشرة لحل المشكلة.",
-		DE: "Der Code ist gültig, aber die Währung ist %s. Wir akzeptieren nur USDC. Kontaktiere uns.",
-		EN: "The code is valid, but the currency is %s. We only accept USDC here. Contact us directly to solve it.",
-		ES: "El código es válido, pero la moneda es %s. Solo aceptamos USDC. Contáctanos.",
-		FR: "Le code est valide, mais la devise est %s. Nous acceptons uniquement USDC. Contactez-nous.",
+		AR: "الكود صالح لكن نوع العملة هو %s. نقبل فقط بطاقات Binance بعملة %s. تواصل معنا برسالة مباشرة لحل المشكلة.",
+		DE: "Der Code ist gültig, aber die Währung ist %s. Wir akzeptieren nur Binance-Geschenkkarten in %s. Kontaktiere uns.",
+		EN: "The code is valid, but its currency is %s. We only accept Binance %s gift cards. Contact us directly to solve it.",
+		ES: "El código es válido, pero la moneda es %s. Solo aceptamos tarjetas regalo Binance en %s. Contáctanos.",
+		FR: "Le code est valide, mais la devise est %s. Nous acceptons uniquement les cartes-cadeaux Binance en %s. Contactez-nous.",
 	},
 	MessageAmountTooLow: {
-		AR: "المبلغ الموجود هو %s USDC، وهو أقل من المبلغ المطلوب %s USDC. تواصل معنا برسالة مباشرة لحل المشكلة.",
-		DE: "Der Betrag %s USDC liegt unter den erforderlichen %s USDC. Kontaktiere uns.",
-		EN: "The amount is %s USDC, which is lower than the required %s USDC. Contact us directly to solve it.",
-		ES: "El importe %s USDC es inferior a los %s USDC requeridos. Contáctanos.",
-		FR: "Le montant de %s USDC est inférieur aux %s USDC requis. Contactez-nous.",
+		AR: "قيمة البطاقة هي %s %s، وهي أقل من المبلغ المطلوب %s $. تواصل معنا برسالة مباشرة لحل المشكلة.",
+		DE: "Der Kartenwert von %s %s liegt unter dem erforderlichen Betrag von %s $. Kontaktiere uns.",
+		EN: "The card value is %s %s, which is lower than the required amount of %s $. Contact us directly to solve it.",
+		ES: "El valor de la tarjeta es %s %s, inferior al importe requerido de %s $. Contáctanos.",
+		FR: "La valeur de la carte est de %s %s, inférieure au montant requis de %s $. Contactez-nous.",
 	},
 	MessageSendRedeemCode: {
-		AR: "✅ تم التحقق من كود التحقق بنجاح.\n\nالعملة: %s\nالمبلغ: %s دولار\n\nيرجى إرسال كود الهدية المرتبط بهذه البطاقة الآن.\n\nكود الهدية يتكوّن من 16 خانة من الأحرف والأرقام.\nمثال:\nA1B2C3D4E5F6G7H8",
-		DE: "✅ Verifizierung bestätigt.\n\nWährung: %s\nBetrag: %s USDC\n\nSende jetzt den 16-stelligen Geschenkcode.\nBeispiel:\nA1B2C3D4E5F6G7H8",
-		EN: "✅ Verification code confirmed.\n\nCurrency: %s\nAmount: %s USDC\n\nPlease send the related gift code now.\n\nThe gift code is 16 letters and numbers.\nExample:\nA1B2C3D4E5F6G7H8",
-		ES: "✅ Verificación confirmada.\n\nMoneda: %s\nImporte: %s USDC\n\nEnvía ahora el código regalo de 16 caracteres.\nEjemplo:\nA1B2C3D4E5F6G7H8",
-		FR: "✅ Vérification confirmée.\n\nDevise : %s\nMontant : %s USDC\n\nEnvoyez le code cadeau de 16 caractères.\nExemple :\nA1B2C3D4E5F6G7H8",
+		AR: "✅ تم التحقق من كود التحقق بنجاح.\n\nالعملة: %s\nالمبلغ: %s %s\n\nيرجى إرسال كود الهدية المرتبط بهذه البطاقة الآن.\n\nكود الهدية يتكوّن من 16 خانة من الأحرف والأرقام.\nمثال:\nA1B2C3D4E5F6G7H8",
+		DE: "✅ Verifizierung bestätigt.\n\nWährung: %s\nBetrag: %s %s\n\nSende jetzt den 16-stelligen Geschenkcode.\nBeispiel:\nA1B2C3D4E5F6G7H8",
+		EN: "✅ Verification code confirmed.\n\nCurrency: %s\nAmount: %s %s\n\nPlease send the related gift code now.\n\nThe gift code is 16 letters and numbers.\nExample:\nA1B2C3D4E5F6G7H8",
+		ES: "✅ Verificación confirmada.\n\nMoneda: %s\nImporte: %s %s\n\nEnvía ahora el código regalo de 16 caracteres.\nEjemplo:\nA1B2C3D4E5F6G7H8",
+		FR: "✅ Vérification confirmée.\n\nDevise : %s\nMontant : %s %s\n\nEnvoyez le code cadeau de 16 caractères.\nExemple :\nA1B2C3D4E5F6G7H8",
 	},
 	MessageRedeemSuccess: {
 		AR: "✅ تم تأكيد الدفع بنجاح.\n\n🔗 رابط الانضمام إلى القناة الخاصة:\n%s\n\nاضغط على الرابط، ثم اطلب الانضمام إلى القناة. ستتم الموافقة على طلبك فورًا. بعد ذلك، اضغط على الرابط مرة أخرى لفتح القناة.\n\n📅 الاشتراك صالح حتى:\n%s\n\nشكرًا لدعمك.",
@@ -633,11 +600,11 @@ var messages = map[Key]map[Lang]string{
 		FR: "Vue des abonnements" + menuDivider + "Abonnements actifs : %d\nAbonnements expirés : %d",
 	},
 	MessageRevenueOverview: {
-		AR: "الإيرادات" + menuDivider + "إجمالي الإيرادات: %s USDC\nعدد المدفوعات الناجحة: %d",
-		DE: "Einnahmen" + menuDivider + "Gesamteinnahmen: %s USDC\nErfolgreiche Zahlungen: %d",
-		EN: "Revenue" + menuDivider + "Total revenue: %s USDC\nSuccessful payments: %d",
-		ES: "Ingresos" + menuDivider + "Ingresos totales: %s USDC\nPagos correctos: %d",
-		FR: "Revenus" + menuDivider + "Revenus totaux : %s USDC\nPaiements réussis : %d",
+		AR: "الإيرادات" + menuDivider + "إجمالي الإيرادات: $%s\nإجمالي النجوم: %d (%s $)\nعدد المدفوعات الناجحة: %d",
+		DE: "Einnahmen" + menuDivider + "Gesamteinnahmen: $%s\nStars insgesamt: %d (%s $)\nErfolgreiche Zahlungen: %d",
+		EN: "Revenue" + menuDivider + "Total revenue: $%s\nTotal Stars: %d (%s $)\nSuccessful payments: %d",
+		ES: "Ingresos" + menuDivider + "Ingresos totales: $%s\nStars totales: %d (%s $)\nPagos correctos: %d",
+		FR: "Revenus" + menuDivider + "Revenus totaux : $%s\nTotal des Stars : %d (%s $)\nPaiements réussis : %d",
 	},
 	MessagePurchasesOverview: {
 		AR: "آخر عمليات الشراء" + menuDivider + "%s",
@@ -647,23 +614,16 @@ var messages = map[Key]map[Lang]string{
 		FR: "Achats récents" + menuDivider + "%s",
 	},
 	MessagePromptSendCode: {
-		AR: "✅ تم التحقق من كود التحقق بنجاح.\n\nالعملة: %s\nالمبلغ: %s دولار\n\nيرجى إرسال كود الهدية المرتبط بهذه البطاقة الآن.\n\nكود الهدية يتكوّن من 16 خانة من الأحرف والأرقام.\nمثال:\nA1B2C3D4E5F6G7H8",
-		DE: "✅ Verifizierung bestätigt.\n\nWährung: %s\nBetrag: %s USDC\n\nSende den Geschenkcode.\nBeispiel:\nA1B2C3D4E5F6G7H8",
-		EN: "✅ Verification code confirmed.\n\nCurrency: %s\nAmount: %s USDC\n\nPlease send the related gift code now.\n\nThe gift code is 16 letters and numbers.\nExample:\nA1B2C3D4E5F6G7H8",
-		ES: "✅ Verificación confirmada.\n\nMoneda: %s\nImporte: %s USDC\n\nEnvía el código regalo.\nEjemplo:\nA1B2C3D4E5F6G7H8",
-		FR: "✅ Vérification confirmée.\n\nDevise : %s\nMontant : %s USDC\n\nEnvoyez le code cadeau.\nExemple :\nA1B2C3D4E5F6G7H8",
-	},
-	MessageSendVerificationCode: {
-		AR: "يرجى إرسال كود التحقق الخاص بالبطاقة إن كان متاحًا.\n\nنطلب كود التحقق لأنه يساعدنا على التأكد من أن البطاقة صالحة، وأن العملة USDC، وأن المبلغ مطابق للخطة قبل أن ترسل كود الهدية الحقيقي.\n\nكود التحقق اختياري، وبعض البائعين لا يرسلونه مع كود الهدية. إذا لم يكن متاحًا لديك، اضغط على زر الانتقال لإرسال كود الهدية.\n\nكود التحقق يتكوّن من 16 رقمًا.\nمثال:\n1234567890123456",
-		DE: "Sende den 16-stelligen Verifizierungscode der Karte, falls vorhanden. Damit prüfen wir Karte, Währung und Betrag. Der Code ist optional; ohne ihn kannst du unten zum Geschenkcode wechseln.\n\nBeispiel:\n1234567890123456",
-		EN: "Please send the card verification code if it is available.\n\nWe ask for the verification code because it lets us confirm that the card is valid, the currency is USDC, and the amount matches your plan before you send the real gift code.\n\nThe verification code is optional. Some vendors do not provide it with the gift code. If you do not have it, press the button to move to sending the gift code.\n\nThe verification code is 16 digits.\nExample:\n1234567890123456",
-		ES: "Envía el código de verificación de 16 dígitos si lo tienes. Sirve para comprobar la tarjeta, moneda e importe. Es opcional; sin él puedes pasar al código regalo.\n\nEjemplo:\n1234567890123456",
-		FR: "Envoyez le code de vérification à 16 chiffres si vous l'avez. Il permet de vérifier la carte, la devise et le montant. Il est facultatif ; sinon passez au code cadeau.\n\nExemple :\n1234567890123456",
+		AR: "✅ تم التحقق من كود التحقق بنجاح.\n\nالعملة: %s\nالمبلغ: %s %s\n\nيرجى إرسال كود الهدية المرتبط بهذه البطاقة الآن.\n\nكود الهدية يتكوّن من 16 خانة من الأحرف والأرقام.\nمثال:\nA1B2C3D4E5F6G7H8",
+		DE: "✅ Verifizierung bestätigt.\n\nWährung: %s\nBetrag: %s %s\n\nSende den Geschenkcode.\nBeispiel:\nA1B2C3D4E5F6G7H8",
+		EN: "✅ Verification code confirmed.\n\nCurrency: %s\nAmount: %s %s\n\nPlease send the related gift code now.\n\nThe gift code is 16 letters and numbers.\nExample:\nA1B2C3D4E5F6G7H8",
+		ES: "✅ Verificación confirmada.\n\nMoneda: %s\nImporte: %s %s\n\nEnvía el código regalo.\nEjemplo:\nA1B2C3D4E5F6G7H8",
+		FR: "✅ Vérification confirmée.\n\nDevise : %s\nMontant : %s %s\n\nEnvoyez le code cadeau.\nExemple :\nA1B2C3D4E5F6G7H8",
 	},
 	MessageSendReferenceFirst: {
-		AR: "يرجى إرسال كود التحقق الخاص بالبطاقة أولًا إن كان متاحًا.\n\nنطلب كود التحقق لأنه يساعدنا على التأكد من أن البطاقة صالحة، وأن العملة USDC، وأن المبلغ مطابق للخطة قبل أن ترسل كود الهدية الحقيقي.\n\nكود التحقق اختياري، وبعض البائعين لا يرسلونه مع كود الهدية. إذا لم يكن متاحًا لديك، اضغط على زر الانتقال لإرسال كود الهدية.\n\nكود التحقق يتكوّن من 16 رقمًا.\nمثال:\n1234567890123456",
+		AR: "يرجى إرسال كود التحقق الخاص بالبطاقة أولًا إن كان متاحًا.\n\nنطلب كود التحقق لأنه يساعدنا على التأكد من أن البطاقة صالحة، وأن العملة مقبولة، وأن المبلغ مطابق للخطة قبل أن ترسل كود الهدية الحقيقي.\n\nكود التحقق اختياري، وبعض البائعين لا يرسلونه مع كود الهدية. إذا لم يكن متاحًا لديك، اضغط على زر الانتقال لإرسال كود الهدية.\n\nكود التحقق يتكوّن من 16 رقمًا.\nمثال:\n1234567890123456",
 		DE: "Sende zuerst den 16-stelligen Verifizierungscode, falls vorhanden. Er ist optional; ohne ihn kannst du unten zum Geschenkcode wechseln.\n\nBeispiel:\n1234567890123456",
-		EN: "Please send the card verification code first if it is available.\n\nWe ask for the verification code because it lets us confirm that the card is valid, the currency is USDC, and the amount matches your plan before you send the real gift code.\n\nThe verification code is optional. Some vendors do not provide it with the gift code. If you do not have it, press the button to move to sending the gift code.\n\nThe verification code is 16 digits.\nExample:\n1234567890123456",
+		EN: "Please send the card verification code first if it is available.\n\nWe ask for the verification code because it lets us confirm that the card is valid, the currency is accepted, and the amount matches your plan before you send the real gift code.\n\nThe verification code is optional. Some vendors do not provide it with the gift code. If you do not have it, press the button to move to sending the gift code.\n\nThe verification code is 16 digits.\nExample:\n1234567890123456",
 		ES: "Envía primero el código de verificación de 16 dígitos si lo tienes. Es opcional; sin él puedes pasar al código regalo.\n\nEjemplo:\n1234567890123456",
 		FR: "Envoyez d'abord le code de vérification à 16 chiffres si vous l'avez. Il est facultatif ; sinon passez au code cadeau.\n\nExemple :\n1234567890123456",
 	},
@@ -682,11 +642,11 @@ var messages = map[Key]map[Lang]string{
 		FR: "Vous avez envoyé le code cadeau au lieu du code de vérification.\n\nEnvoyez d'abord le code facultatif à 16 chiffres.\nExemple :\n1234567890123456\n\nSinon, passez au code cadeau.",
 	},
 	MessageChoosePaymentMethod: {
-		AR: "خطة %s" + menuDivider + "اختر طريقة الدفع.\n\nالسعر ببطاقة الهدية: %s USDC\nسعر USDT: %s USDT\nالسعر بنجوم تيليجرام: %s Stars",
-		DE: "%s Abonnement" + menuDivider + "Wähle eine Zahlungsmethode.\n\nGeschenkkarte: %s USDC\nUSDT: %s USDT\nTelegram Stars: %s Stars",
-		EN: "%s subscription" + menuDivider + "Choose a payment method.\n\nGift card price: %s USDC\nUSDT price: %s USDT\nTelegram Stars price: %s Stars",
-		ES: "Suscripción %s" + menuDivider + "Elige un método de pago.\n\nTarjeta regalo: %s USDC\nUSDT: %s USDT\nTelegram Stars: %s Stars",
-		FR: "Abonnement %s" + menuDivider + "Choisissez un moyen de paiement.\n\nCarte cadeau : %s USDC\nUSDT : %s USDT\nTelegram Stars : %s Stars",
+		AR: "خطة %s" + menuDivider + "اختر طريقة الدفع.\n\nالسعر ببطاقة الهدية: %s $\nسعر USDT: %s USDT\nالسعر بنجوم تيليجرام: %s Stars",
+		DE: "%s Abonnement" + menuDivider + "Wähle eine Zahlungsmethode.\n\nGeschenkkarte: %s $\nUSDT: %s USDT\nTelegram Stars: %s Stars",
+		EN: "%s subscription" + menuDivider + "Choose a payment method.\n\nGift card price: %s $\nUSDT price: %s USDT\nTelegram Stars price: %s Stars",
+		ES: "Suscripción %s" + menuDivider + "Elige un método de pago.\n\nTarjeta regalo: %s $\nUSDT: %s USDT\nTelegram Stars: %s Stars",
+		FR: "Abonnement %s" + menuDivider + "Choisissez un moyen de paiement.\n\nCarte cadeau : %s $\nUSDT : %s USDT\nTelegram Stars : %s Stars",
 	},
 	MessageTONPaymentInstructions: {
 		AR: "💎 الدفع بمحفظة تيليجرام\n\nالخطة: %s\nالمبلغ: %s GRAM\n\nأرسل المبلغ إلى العنوان:\n<code>%s</code>\n\nتعليق الدفع:\n<code>%s</code>\n\nبعد إتمام الدفع اضغط زر التحقق من الدفع.",

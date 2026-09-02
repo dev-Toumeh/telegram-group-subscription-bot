@@ -16,6 +16,15 @@ type DB struct {
 	sql *sql.DB
 }
 
+const telegramStarRewardUSD = 0.013
+
+type RevenueSummary struct {
+	DollarTotal           string
+	StarsTotal            int
+	StarsDollarEquivalent string
+	PaymentCount          int
+}
+
 type User struct {
 	TelegramID   int64
 	Username     string
@@ -709,16 +718,19 @@ func (db *DB) SubscriptionStats(ctx context.Context) (active int, expired int, e
 	return active, expired, nil
 }
 
-func (db *DB) RevenueStats(ctx context.Context) (string, int, error) {
-	var total string
-	var count int
-	if err := db.sql.QueryRowContext(ctx, `SELECT COALESCE(printf('%.8f', SUM(CAST(amount AS REAL))), '0.00000000') FROM payments WHERE status='paid' AND token='USDC'`).Scan(&total); err != nil {
-		return "", 0, err
+func (db *DB) RevenueStats(ctx context.Context) (RevenueSummary, error) {
+	var summary RevenueSummary
+	if err := db.sql.QueryRowContext(ctx, `SELECT COALESCE(printf('%.2f', SUM(CAST(amount AS REAL))), '0.00') FROM payments WHERE status='paid' AND token IN ('USDC', 'USDT')`).Scan(&summary.DollarTotal); err != nil {
+		return RevenueSummary{}, err
 	}
-	if err := db.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM payments WHERE status='paid' AND token='USDC'`).Scan(&count); err != nil {
-		return "", 0, err
+	if err := db.sql.QueryRowContext(ctx, `SELECT COALESCE(SUM(CAST(amount AS INTEGER)), 0) FROM payments WHERE status='paid' AND token='XTR'`).Scan(&summary.StarsTotal); err != nil {
+		return RevenueSummary{}, err
 	}
-	return total, count, nil
+	if err := db.sql.QueryRowContext(ctx, `SELECT COUNT(*) FROM payments WHERE status='paid'`).Scan(&summary.PaymentCount); err != nil {
+		return RevenueSummary{}, err
+	}
+	summary.StarsDollarEquivalent = fmt.Sprintf("%.2f", float64(summary.StarsTotal)*telegramStarRewardUSD)
+	return summary, nil
 }
 
 func (db *DB) RecentPurchases(ctx context.Context, limit int) ([]string, error) {

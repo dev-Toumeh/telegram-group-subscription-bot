@@ -103,6 +103,27 @@ func TestPaymentKeyboardHasSendCodeAndMainMenu(t *testing.T) {
 	}
 }
 
+func TestGiftStoreLinksKeyboardSupportsAddDeleteAndBack(t *testing.T) {
+	keyboard := asInlineKeyboard(t, giftStoreLinksKeyboard("en", "3m", []giftStoreLink{
+		{Label: "Primary", URL: "https://one.example"},
+		{URL: "https://two.example"},
+	}))
+	want := []string{
+		"admin:subscription:gift_store_link:add:3m",
+		"admin:subscription:gift_store_link:delete:3m:0",
+		"admin:subscription:gift_store_link:delete:3m:1",
+		"admin:subscription:plan:3m",
+	}
+	if len(keyboard.InlineKeyboard) != len(want) {
+		t.Fatalf("row count = %d, want %d", len(keyboard.InlineKeyboard), len(want))
+	}
+	for index, callback := range want {
+		if got := keyboard.InlineKeyboard[index][0].CallbackData; got != callback {
+			t.Fatalf("callback %d = %q, want %q", index, got, callback)
+		}
+	}
+}
+
 func TestCodePromptKeyboardHasSkipVerificationAndMainMenu(t *testing.T) {
 	keyboard := asInlineKeyboard(t, codePromptKeyboard("ar"))
 
@@ -312,12 +333,11 @@ func TestCancelAdminFlowKeyboardHasCancel(t *testing.T) {
 	}
 }
 
-func TestVideoKeyboardHasVideoOptionsAndAdminMenu(t *testing.T) {
+func TestVideoKeyboardHasPromoOptionAndAdminMenu(t *testing.T) {
 	keyboard := asInlineKeyboard(t, videoKeyboard("ar"))
 
 	want := []string{
 		"admin:video:promo",
-		"admin:video:purchase",
 		"admin:settings",
 		"admin:menu",
 	}
@@ -369,9 +389,7 @@ func TestPlanSubscriptionOptionsKeyboardHasPlanEditableOptions(t *testing.T) {
 
 	want := []string{
 		"admin:subscription:price:3m",
-		"admin:subscription:video:3m",
 		"admin:subscription:gift_store_link:3m",
-		"admin:subscription:gift_card_description:3m",
 		"admin:subscription:stars_price:3m",
 		"admin:subscription:usdt_price:3m",
 		"admin:subscription_options",

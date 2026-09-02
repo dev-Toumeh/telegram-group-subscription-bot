@@ -160,6 +160,9 @@ func legacyLevel(component, event, details string) slog.Level {
 	value := strings.ToLower(component + " " + event + " " + details)
 	reason := legacyError(details)
 	if component == "telegram_raw" || component == "telegram" {
+		if strings.Contains(strings.ToLower(details), "status=warning") {
+			return slog.LevelWarn
+		}
 		if reason == "" || reason == "<nil>" {
 			return slog.LevelDebug
 		}

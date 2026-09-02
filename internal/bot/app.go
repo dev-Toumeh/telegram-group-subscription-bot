@@ -16,6 +16,7 @@ import (
 	"wiki-subscription/internal/analytics"
 	"wiki-subscription/internal/db"
 	"wiki-subscription/internal/payment"
+	"wiki-subscription/internal/paymentvideo"
 	applogging "wiki-subscription/internal/shared/logging"
 	"wiki-subscription/internal/subscription"
 	"wiki-subscription/internal/text"
@@ -47,9 +48,7 @@ type Config struct {
 	TONAPIBaseURL              string
 	GiftStoreLink              string
 	PlanGiftStoreLinks         map[string]string
-	PlanPurchaseVideos         map[string]string
 	PromoVideoFileID           string
-	PurchaseVideoFileID        string
 	VerificationImageID        string
 	GiftCodeImageID            string
 	GoogleCloudProject         string
@@ -68,14 +67,15 @@ const defaultLanguage = "en"
 const defaultBotPlatformBaseURL = "http://10.48.220.203:8080"
 
 type App struct {
-	cfg        Config
-	db         *db.DB
-	bot        *tgbot.Bot
-	analytics  *analytics.Service
-	payment    *payment.LinkService
-	flow       *payment.FlowService
-	plans      *subscription.Catalog
-	translator descriptiontranslation.Service
+	cfg           Config
+	db            *db.DB
+	bot           *tgbot.Bot
+	analytics     *analytics.Service
+	payment       *payment.LinkService
+	flow          *payment.FlowService
+	plans         *subscription.Catalog
+	translator    descriptiontranslation.Service
+	paymentVideos *paymentvideo.Resolver
 }
 
 func (a *App) paymentConfig(ctx context.Context) Config {
@@ -112,10 +112,11 @@ func NewApp(ctx context.Context) (*App, error) {
 	}
 
 	app := &App{
-		cfg:       cfg,
-		db:        database,
-		analytics: analytics.NewService(database),
-		payment:   payment.NewLinkService(cfg.PrivateChannelID),
+		cfg:           cfg,
+		db:            database,
+		analytics:     analytics.NewService(database),
+		payment:       payment.NewLinkService(cfg.PrivateChannelID),
+		paymentVideos: paymentvideo.New(""),
 	}
 	if strings.TrimSpace(cfg.GoogleCloudProject) != "" {
 		translator, translationErr := descriptiontranslation.NewGoogleService(ctx, cfg.GoogleCloudProject)
@@ -280,7 +281,6 @@ func loadConfig() (Config, error) {
 		TONAPIKey:             os.Getenv("TON_API_KEY"),
 		TONAPIBaseURL:         os.Getenv("TON_API_BASE_URL"),
 		PlanGiftStoreLinks:    make(map[string]string),
-		PlanPurchaseVideos:    make(map[string]string),
 		GoogleCloudProject:    os.Getenv("GOOGLE_CLOUD_PROJECT"),
 		BotPlatformBaseURL:    defaultString(os.Getenv("BOT_PLATFORM_BASE_URL"), defaultString(os.Getenv("HTTP_PUBLIC_BASE_URL"), defaultBotPlatformBaseURL)),
 		BotConfigAPIURL:       os.Getenv("BOT_CONFIG_API_URL"),
@@ -336,17 +336,11 @@ func loadRuntimeSettings(ctx context.Context, database *db.DB, cfg *Config) erro
 		return err
 	}
 	for _, slug := range []string{"1m", "3m", "6m"} {
-		if cfg.PlanGiftStoreLinks[slug], err = database.Setting(ctx, planSettingKey(slug, "gift_store_link"), ""); err != nil {
-			return err
-		}
-		if cfg.PlanPurchaseVideos[slug], err = database.Setting(ctx, planSettingKey(slug, "purchase_video"), ""); err != nil {
+		if cfg.PlanGiftStoreLinks[slug], err = database.Setting(ctx, planSettingKey(slug, "gift_store_link"), cfg.GiftStoreLink); err != nil {
 			return err
 		}
 	}
 	if cfg.PromoVideoFileID, err = database.Setting(ctx, "promotional_video", ""); err != nil {
-		return err
-	}
-	if cfg.PurchaseVideoFileID, err = database.Setting(ctx, "purchase_video", ""); err != nil {
 		return err
 	}
 	if cfg.VerificationImageID, err = database.Setting(ctx, "verification_code_image", ""); err != nil {
@@ -494,18 +488,6 @@ func (a *App) setMediaSetting(ctx context.Context, key, fileID string) error {
 	switch key {
 	case "promotional_video":
 		a.cfg.PromoVideoFileID = fileID
-		return nil
-	case "purchase_video":
-		a.cfg.PurchaseVideoFileID = fileID
-		return nil
-	case "plan_1m_purchase_video":
-		a.cfg.PlanPurchaseVideos["1m"] = fileID
-		return nil
-	case "plan_3m_purchase_video":
-		a.cfg.PlanPurchaseVideos["3m"] = fileID
-		return nil
-	case "plan_6m_purchase_video":
-		a.cfg.PlanPurchaseVideos["6m"] = fileID
 		return nil
 	default:
 		return nil

@@ -56,6 +56,13 @@ func TestNilErrorDoesNotRaiseSeverity(t *testing.T) {
 	}
 }
 
+func TestExpectedTelegramFallbackIsWarning(t *testing.T) {
+	details := `method=EditMessageText(html) status=warning error="bad request: there is no text in the message to edit"`
+	if level := legacyLevel("telegram", "outgoing", details); level != slog.LevelWarn {
+		t.Fatalf("Telegram fallback level = %s, want WARN", level)
+	}
+}
+
 func TestLoggerFiltersBelowConfiguredLevel(t *testing.T) {
 	var output bytes.Buffer
 	handler := newHandler(&output, slog.LevelWarn, formatText, secretRedactor{})

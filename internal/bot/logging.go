@@ -53,8 +53,18 @@ func (a *App) logTelegram(method string, chatID int64, messageID int, text strin
 	status := "success"
 	if err != nil {
 		status = "error"
+		if isExpectedTelegramEditMismatch(method, err) {
+			status = "warning"
+		}
 	}
 	applogging.Eventf("[TELEGRAM] outgoing method=%s status=%s chat=%d message=%d text=%q markup=%s error=%v", method, status, chatID, messageID, text, markupSummary(markup), err)
+}
+
+func isExpectedTelegramEditMismatch(method string, err error) bool {
+	if err == nil || !strings.HasPrefix(method, "EditMessage") {
+		return false
+	}
+	return strings.Contains(strings.ToLower(err.Error()), "there is no text in the message to edit")
 }
 
 func (a *App) logCallbackAnswer(method string, callbackID string, text string, err error) {

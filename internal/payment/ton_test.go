@@ -33,12 +33,22 @@ func TestTONToNanoRejectsTooManyDecimals(t *testing.T) {
 	}
 }
 
+func TestNewTONCommentUsesSGBPrefix(t *testing.T) {
+	comment, err := NewTONComment(123)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(comment, "SGB-123-") {
+		t.Fatalf("comment = %q", comment)
+	}
+}
+
 func TestTONTransferURLIncludesAmountAndComment(t *testing.T) {
-	got, err := TONTransferURL("UQTEST", "1.25", "WIKI-123-ABC")
+	got, err := TONTransferURL("UQTEST", "1.25", "SubscribeGroupBot-123-ABC")
 	if err != nil {
 		t.Fatalf("TONTransferURL() error = %v", err)
 	}
-	if got != "ton://transfer/UQTEST?amount=1250000000&text=WIKI-123-ABC" {
+	if got != "ton://transfer/UQTEST?amount=1250000000&text=SubscribeGroupBot-123-ABC" {
 		t.Fatalf("TONTransferURL() = %q", got)
 	}
 }
@@ -63,13 +73,13 @@ func TestTONClientFindPaymentUsesV3AndMatchesTextComment(t *testing.T) {
 			Body: io.NopCloser(strings.NewReader(`{
 			"address_book":{"0:RECEIVE":{"user_friendly":"UQ_RECEIVE"}},
 			"transactions": [
-				{"hash":"too-old","now":1699999999,"in_msg":{"destination":"0:RECEIVE","value":"2000000000","message_content":{"decoded":{"type":"text_comment","comment":"WIKI-123-ABC"}}}},
-				{"hash":"payment-hash","now":1700000001,"in_msg":{"destination":"0:RECEIVE","value":"1500000000","message_content":{"decoded":{"type":"text_comment","comment":"WIKI-123-ABC"}}}}
+				{"hash":"too-old","now":1699999999,"in_msg":{"destination":"0:RECEIVE","value":"2000000000","message_content":{"decoded":{"type":"text_comment","comment":"SubscribeGroupBot-123-ABC"}}}},
+				{"hash":"payment-hash","now":1700000001,"in_msg":{"destination":"0:RECEIVE","value":"1500000000","message_content":{"decoded":{"type":"text_comment","comment":"SubscribeGroupBot-123-ABC"}}}}
 			]
 		}`)),
 		}, nil
 	})}
-	payment, found, err := client.FindPayment(context.Background(), "UQ_RECEIVE", "1.5", "WIKI-123-ABC", since)
+	payment, found, err := client.FindPayment(context.Background(), "UQ_RECEIVE", "1.5", "SubscribeGroupBot-123-ABC", since)
 	if err != nil {
 		t.Fatalf("FindPayment() error = %v", err)
 	}

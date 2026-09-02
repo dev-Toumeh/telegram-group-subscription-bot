@@ -18,6 +18,32 @@ func openDBForTest(t *testing.T) *DB {
 	return database
 }
 
+func TestRevenueStatsSeparatesDollarPaymentsAndStars(t *testing.T) {
+	ctx := context.Background()
+	database := openDBForTest(t)
+	payments := []struct {
+		reference, token, amount, status string
+	}{
+		{"USDC-1", "USDC", "10", "paid"},
+		{"USDT-1", "USDT", "15", "paid"},
+		{"XTR-1", "XTR", "5000", "paid"},
+		{"PENDING-1", "USDC", "99", "pending"},
+	}
+	for _, payment := range payments {
+		if _, err := database.sql.ExecContext(ctx, `INSERT INTO payments (telegram_user_id, plan_slug, reference_no, token, amount, status, paid_at) VALUES (1, '1m', ?, ?, ?, ?, '')`, payment.reference, payment.token, payment.amount, payment.status); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	revenue, err := database.RevenueStats(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if revenue.DollarTotal != "25.00" || revenue.StarsTotal != 5000 || revenue.StarsDollarEquivalent != "65.00" || revenue.PaymentCount != 3 {
+		t.Fatalf("revenue = %+v", revenue)
+	}
+}
+
 func TestVisitStatsCountOnlyRecordedStarts(t *testing.T) {
 	ctx := context.Background()
 	database := openDBForTest(t)

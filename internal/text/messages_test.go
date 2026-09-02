@@ -67,3 +67,10 @@ func TestMissingPaymentCredentialMessagesAreMethodSpecific(t *testing.T) {
 		t.Fatalf("USDT unavailable message = %q", message)
 	}
 }
+
+func TestWithMenuDividerKeepsLandingPageMarkupWidth(t *testing.T) {
+	got := WithMenuDivider("  Custom landing page  ")
+	if got != "Custom landing page"+menuDivider {
+		t.Fatalf("landing page with divider = %q", got)
+	}
+}

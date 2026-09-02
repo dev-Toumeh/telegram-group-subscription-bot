@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"wiki-subscription/internal/db"
+	"wiki-subscription/internal/text"
 	descriptiontranslation "wiki-subscription/internal/translation"
 )
 
@@ -72,5 +73,20 @@ func TestSaveLocalizedDescriptionWithoutTranslatorStoresSourceForEveryLanguage(t
 		if err != nil || got != "Same everywhere" {
 			t.Fatalf("%s value = %q, err=%v", lang, got, err)
 		}
+	}
+}
+
+func TestLandingPageDescriptionUsesLocalizedDefaultUntilCustomized(t *testing.T) {
+	app := localizedDescriptionTestApp(t, nil)
+	ctx := context.Background()
+
+	if got, want := app.landingPageDescription(ctx, "de"), text.Message("de", text.MessagePromoDescription); got != want {
+		t.Fatalf("default landing page description = %q, want %q", got, want)
+	}
+	if err := app.db.SetSetting(ctx, "landing_page_description:de", "  Benutzerdefinierter Text  "); err != nil {
+		t.Fatal(err)
+	}
+	if got := app.landingPageDescription(ctx, "de"); got != "Benutzerdefinierter Text" {
+		t.Fatalf("custom landing page description = %q", got)
 	}
 }

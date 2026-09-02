@@ -26,11 +26,7 @@ func TestLoadConfigIgnoresDatabaseManagedEnvironment(t *testing.T) {
 		"PLAN_1M_GIFT_STORE_LINK",
 		"PLAN_3M_GIFT_STORE_LINK",
 		"PLAN_6M_GIFT_STORE_LINK",
-		"PLAN_1M_PURCHASE_VIDEO_FILE_ID",
-		"PLAN_3M_PURCHASE_VIDEO_FILE_ID",
-		"PLAN_6M_PURCHASE_VIDEO_FILE_ID",
 		"PROMO_VIDEO_FILE_ID",
-		"PURCHASE_VIDEO_FILE_ID",
 		"VERIFICATION_CODE_IMAGE_FILE_ID",
 		"GIFT_CODE_IMAGE_FILE_ID",
 	} {
@@ -54,7 +50,6 @@ func TestLoadConfigIgnoresDatabaseManagedEnvironment(t *testing.T) {
 		"plan 6m stars":      cfg.Plan6MStars,
 		"gift store link":    cfg.GiftStoreLink,
 		"promo video":        cfg.PromoVideoFileID,
-		"purchase video":     cfg.PurchaseVideoFileID,
 		"verification image": cfg.VerificationImageID,
 		"gift code image":    cfg.GiftCodeImageID,
 	}
@@ -66,9 +61,6 @@ func TestLoadConfigIgnoresDatabaseManagedEnvironment(t *testing.T) {
 	for _, slug := range []string{"1m", "3m", "6m"} {
 		if value := cfg.PlanGiftStoreLinks[slug]; value != "" {
 			t.Errorf("plan %s gift store link loaded from environment: %q", slug, value)
-		}
-		if value := cfg.PlanPurchaseVideos[slug]; value != "" {
-			t.Errorf("plan %s purchase video loaded from environment: %q", slug, value)
 		}
 	}
 }
@@ -100,14 +92,11 @@ func TestLoadRuntimeSettingsUsesOnlyDatabaseValues(t *testing.T) {
 		PlanGiftStoreLinks: map[string]string{
 			"1m": "legacy-env-value",
 		},
-		PlanPurchaseVideos: map[string]string{
-			"1m": "legacy-env-value",
-		},
 	}
 	if err := loadRuntimeSettings(ctx, database, &cfg); err != nil {
 		t.Fatalf("load empty runtime settings: %v", err)
 	}
-	if cfg.Plan1MUSDC != "" || cfg.Plan1MUSDT != "" || cfg.PromoVideoFileID != "" || cfg.PlanGiftStoreLinks["1m"] != "" || cfg.PlanPurchaseVideos["1m"] != "" {
+	if cfg.Plan1MUSDC != "" || cfg.Plan1MUSDT != "" || cfg.PromoVideoFileID != "" || cfg.PlanGiftStoreLinks["1m"] != "" {
 		t.Fatalf("missing database settings retained legacy fallbacks: %#v", cfg)
 	}
 
@@ -131,5 +120,42 @@ func TestLoadRuntimeSettingsUsesOnlyDatabaseValues(t *testing.T) {
 	}
 	if cfg.PromoVideoFileID != "database-video-id" {
 		t.Errorf("promotional video = %q, want database value", cfg.PromoVideoFileID)
+	}
+}
+
+func TestLoadRuntimeSettingsMigratesLegacyGiftStoreLinkWithoutRestoringDeletedPlanLink(t *testing.T) {
+	ctx := context.Background()
+	database, err := db.Open(filepath.Join(t.TempDir(), "bot.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	defer database.Close()
+
+	if err := database.SetSetting(ctx, "gift_store_link", "https://legacy.example"); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{
+		PlanGiftStoreLinks: make(map[string]string),
+	}
+	if err := loadRuntimeSettings(ctx, database, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	for _, slug := range []string{"1m", "3m", "6m"} {
+		if got := cfg.PlanGiftStoreLinks[slug]; got != "https://legacy.example" {
+			t.Fatalf("plan %s legacy link = %q", slug, got)
+		}
+	}
+
+	if err := database.SetSetting(ctx, "plan_1m_gift_store_link", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := loadRuntimeSettings(ctx, database, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.PlanGiftStoreLinks["1m"]; got != "" {
+		t.Fatalf("deleted plan link was restored as %q", got)
+	}
+	if got := cfg.PlanGiftStoreLinks["3m"]; got != "https://legacy.example" {
+		t.Fatalf("untouched plan did not retain legacy link: %q", got)
 	}
 }

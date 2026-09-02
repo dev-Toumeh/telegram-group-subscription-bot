@@ -41,7 +41,7 @@ func NewTONComment(userID int64) (string, error) {
 	if _, err := rand.Read(bytes[:]); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("WIKI-%d-%s", userID, strings.ToUpper(hex.EncodeToString(bytes[:]))), nil
+	return fmt.Sprintf("SGB-%d-%s", userID, strings.ToUpper(hex.EncodeToString(bytes[:]))), nil
 }
 
 func TONTransferURL(address, amountTON, comment string) (string, error) {

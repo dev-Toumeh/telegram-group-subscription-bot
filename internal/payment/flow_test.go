@@ -238,12 +238,12 @@ func TestDirectGiftCodeFromReferenceCanRedeem(t *testing.T) {
 	if binance.verifyCalls != 0 {
 		t.Fatalf("verify calls = %d, want 0", binance.verifyCalls)
 	}
-	_, paymentCount, err := database.RevenueStats(ctx)
+	revenue, err := database.RevenueStats(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if paymentCount != 1 {
-		t.Fatalf("payment count = %d, want 1", paymentCount)
+	if revenue.PaymentCount != 1 {
+		t.Fatalf("payment count = %d, want 1", revenue.PaymentCount)
 	}
 }
 
@@ -273,12 +273,12 @@ func TestHandleCodeRejectsRedeemedUnsupportedTokenWithoutPaymentOrSubscription(t
 	if outcome.Token != "USDT" {
 		t.Fatalf("outcome token = %q, want USDT", outcome.Token)
 	}
-	_, paymentCount, err := database.RevenueStats(ctx)
+	revenue, err := database.RevenueStats(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if paymentCount != 0 {
-		t.Fatalf("payment count = %d, want 0", paymentCount)
+	if revenue.PaymentCount != 0 {
+		t.Fatalf("payment count = %d, want 0", revenue.PaymentCount)
 	}
 	active, expired, err := database.SubscriptionStats(ctx)
 	if err != nil {
@@ -322,12 +322,12 @@ func TestHandleCodeRejectsRedeemedLowAmountWithoutPaymentOrSubscription(t *testi
 	if outcome.Amount != "20" || outcome.RequiredAmount != "25" {
 		t.Fatalf("outcome amount = %q required = %q, want 20/25", outcome.Amount, outcome.RequiredAmount)
 	}
-	_, paymentCount, err := database.RevenueStats(ctx)
+	revenue, err := database.RevenueStats(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if paymentCount != 0 {
-		t.Fatalf("payment count = %d, want 0", paymentCount)
+	if revenue.PaymentCount != 0 {
+		t.Fatalf("payment count = %d, want 0", revenue.PaymentCount)
 	}
 	active, expired, err := database.SubscriptionStats(ctx)
 	if err != nil {
@@ -364,12 +364,12 @@ func TestHandleCodeKeepsPaymentWhenInviteLinkFails(t *testing.T) {
 	if outcome.ExpiresAt.IsZero() {
 		t.Fatalf("ExpiresAt should be set when payment is already confirmed")
 	}
-	_, paymentCount, err := database.RevenueStats(ctx)
+	revenue, err := database.RevenueStats(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if paymentCount != 1 {
-		t.Fatalf("payment count = %d, want 1", paymentCount)
+	if revenue.PaymentCount != 1 {
+		t.Fatalf("payment count = %d, want 1", revenue.PaymentCount)
 	}
 	active, expired, err := database.SubscriptionStats(ctx)
 	if err != nil {

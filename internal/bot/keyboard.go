@@ -1,6 +1,8 @@
 package bot
 
 import (
+	"fmt"
+
 	"github.com/go-telegram/bot/models"
 
 	"wiki-subscription/internal/text"
@@ -172,9 +174,7 @@ func planSubscriptionOptionsKeyboard(lang, slug string) models.ReplyMarkup {
 	return &models.InlineKeyboardMarkup{
 		InlineKeyboard: [][]models.InlineKeyboardButton{
 			{{Text: text.Button(lang, text.ButtonPriceOneMonth), CallbackData: "admin:subscription:price:" + slug}},
-			{{Text: text.Button(lang, text.ButtonPurchaseVideo), CallbackData: "admin:subscription:video:" + slug}},
 			{{Text: text.Button(lang, text.ButtonGiftStoreLink), CallbackData: "admin:subscription:gift_store_link:" + slug}},
-			{{Text: text.Button(lang, text.ButtonGiftCardDescription), CallbackData: "admin:subscription:gift_card_description:" + slug}},
 			{{Text: text.Button(lang, text.ButtonPriceStars), CallbackData: "admin:subscription:stars_price:" + slug}},
 			{{Text: text.Button(lang, text.ButtonPriceUSDT), CallbackData: "admin:subscription:usdt_price:" + slug}},
 			{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:subscription_options"}},
@@ -182,12 +182,31 @@ func planSubscriptionOptionsKeyboard(lang, slug string) models.ReplyMarkup {
 	}
 }
 
-func giftCardDescriptionPromptKeyboard(lang, slug string) models.ReplyMarkup {
-	return &models.InlineKeyboardMarkup{
-		InlineKeyboard: [][]models.InlineKeyboardButton{
-			{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:subscription:plan:" + slug}},
-		},
+func giftStoreLinksKeyboard(lang, slug string, stores []giftStoreLink) models.ReplyMarkup {
+	rows := [][]models.InlineKeyboardButton{
+		{{Text: text.Button(lang, text.ButtonAddGiftStoreLink), CallbackData: "admin:subscription:gift_store_link:add:" + slug}},
 	}
+	for index, store := range stores {
+		label := store.Label
+		if label == "" {
+			label = store.URL
+		}
+		label = truncateButtonText(label, 42)
+		rows = append(rows, []models.InlineKeyboardButton{{
+			Text:         "❌ " + label,
+			CallbackData: fmt.Sprintf("admin:subscription:gift_store_link:delete:%s:%d", slug, index),
+		}})
+	}
+	rows = append(rows, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:subscription:plan:" + slug}})
+	return &models.InlineKeyboardMarkup{InlineKeyboard: rows}
+}
+
+func truncateButtonText(value string, maximum int) string {
+	characters := []rune(value)
+	if len(characters) <= maximum {
+		return value
+	}
+	return string(characters[:maximum-1]) + "…"
 }
 
 func planOptionPromptKeyboard(lang, slug string) models.ReplyMarkup {
@@ -252,7 +271,6 @@ func videoKeyboard(lang string) models.ReplyMarkup {
 	return &models.InlineKeyboardMarkup{
 		InlineKeyboard: [][]models.InlineKeyboardButton{
 			{{Text: text.Button(lang, text.ButtonPromotionalVideo), CallbackData: "admin:video:promo"}},
-			{{Text: text.Button(lang, text.ButtonPurchaseVideo), CallbackData: "admin:video:purchase"}},
 			{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:settings"}},
 			{{Text: text.Button(lang, text.ButtonAdminMenu), CallbackData: "admin:menu"}},
 		},

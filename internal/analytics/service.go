@@ -21,11 +21,11 @@ func (s *Service) SubscriptionOverview(ctx context.Context, lang string) (string
 }
 
 func (s *Service) RevenueOverview(ctx context.Context, lang string) (string, error) {
-	total, count, err := s.db.RevenueStats(ctx)
+	summary, err := s.db.RevenueStats(ctx)
 	if err != nil {
 		return "", err
 	}
-	return text.Message(lang, text.MessageRevenueOverview, total, count), nil
+	return text.Message(lang, text.MessageRevenueOverview, summary.DollarTotal, summary.StarsTotal, summary.StarsDollarEquivalent, summary.PaymentCount), nil
 }
 
 func (s *Service) PurchasesOverview(ctx context.Context, lang string) (string, error) {

@@ -12,12 +12,7 @@ import (
 )
 
 func localizedDescriptionKeys() []string {
-	return []string{
-		"landing_page_description",
-		planSettingKey("1m", "gift_card_description"),
-		planSettingKey("3m", "gift_card_description"),
-		planSettingKey("6m", "gift_card_description"),
-	}
+	return []string{"landing_page_description"}
 }
 
 func isLocalizedDescriptionKey(key string) bool {

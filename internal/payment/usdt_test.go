@@ -25,10 +25,10 @@ func TestFindUSDTTransferMatchesOfficialContract(t *testing.T) {
 		if req.URL.Path != "/api/v3/jetton/transfers" || req.URL.Query().Get("jetton_master") != USDTJettonMasterAddress {
 			t.Fatalf("unexpected request: %s", req.URL.String())
 		}
-		body := `{"jetton_transfers":[{"amount":"25000000","destination":"0:receive","jetton_master":"` + USDTJettonMasterAddress + `","transaction_hash":"usdt-hash","transaction_now":1700000000,"decoded_forward_payload":[0,0,0,0,87,73,75,73,45,49]}],"address_book":{"0:receive":{"user_friendly":"UQ_RECEIVE"}}}`
+		body := `{"jetton_transfers":[{"amount":"25000000","destination":"0:receive","jetton_master":"` + USDTJettonMasterAddress + `","transaction_hash":"usdt-hash","transaction_now":1700000000,"decoded_forward_payload":[0,0,0,0,66,79,84,45,49]}],"address_book":{"0:receive":{"user_friendly":"UQ_RECEIVE"}}}`
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
 	})}
-	payment, found, err := client.FindUSDTTransfer(context.Background(), "UQ_RECEIVE", "25", "WIKI-1", time.Unix(1699999000, 0))
+	payment, found, err := client.FindUSDTTransfer(context.Background(), "UQ_RECEIVE", "25", "BOT-1", time.Unix(1699999000, 0))
 	if err != nil || !found || payment.TxHash != "usdt-hash" {
 		t.Fatalf("FindUSDTTransfer() = (%+v, %v, %v)", payment, found, err)
 	}
