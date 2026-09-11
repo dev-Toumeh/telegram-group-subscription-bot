@@ -3,6 +3,8 @@ package bot
 import (
 	"testing"
 
+	"github.com/go-telegram/bot/models"
+
 	"wiki-subscription/internal/subscription"
 )
 
@@ -37,14 +39,20 @@ func TestBotPlatformURL(t *testing.T) {
 	}
 
 	app.cfg.BotPlatformBaseURL = ""
-	want := defaultBotPlatformBaseURL + "/account/gift-card-credentials"
-	if got := app.botPlatformURL("/account/gift-card-credentials"); got != want {
-		t.Fatalf("botPlatformURL() without an initialized base URL = %q, want %q", got, want)
+	if got := app.botPlatformURL("/account/gift-card-credentials"); got != "" {
+		t.Fatalf("botPlatformURL() without an initialized base URL = %q, want empty", got)
 	}
 
 	app.cfg.BotPlatformBaseURL = "not-a-real-url"
-	if got := app.botPlatformURL("/account/telegram-wallets"); got != defaultBotPlatformBaseURL+"/account/telegram-wallets" {
-		t.Fatalf("botPlatformURL() accepted an invalid URL: %q", got)
+	if got := app.botPlatformURL("/account/telegram-wallets"); got != "" {
+		t.Fatalf("botPlatformURL() with an invalid URL = %q, want empty", got)
+	}
+}
+
+func TestPaymentCredentialsKeyboardOmitsSetupButtonWithoutValidURL(t *testing.T) {
+	markup := paymentCredentialsKeyboard("en", "", "1m").(*models.InlineKeyboardMarkup)
+	if len(markup.InlineKeyboard) != 1 || markup.InlineKeyboard[0][0].CallbackData != "admin:subscription:plan:1m" {
+		t.Fatalf("keyboard without setup URL = %#v", markup.InlineKeyboard)
 	}
 }
 

@@ -218,11 +218,13 @@ func planOptionPromptKeyboard(lang, slug string) models.ReplyMarkup {
 }
 
 func paymentCredentialsKeyboard(lang, setupURL, slug string) models.ReplyMarkup {
+	keyboard := [][]models.InlineKeyboardButton{}
+	if validHTTPURL(setupURL) {
+		keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonSetPaymentCredentials), URL: setupURL}})
+	}
+	keyboard = append(keyboard, []models.InlineKeyboardButton{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:subscription:plan:" + slug}})
 	return &models.InlineKeyboardMarkup{
-		InlineKeyboard: [][]models.InlineKeyboardButton{
-			{{Text: text.Button(lang, text.ButtonSetPaymentCredentials), URL: setupURL}},
-			{{Text: text.Button(lang, text.ButtonBack), CallbackData: "admin:subscription:plan:" + slug}},
-		},
+		InlineKeyboard: keyboard,
 	}
 }
 

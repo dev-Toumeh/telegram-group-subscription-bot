@@ -83,7 +83,9 @@ type StarsOrder struct {
 	AmountStars             int
 	Payload                 string
 	Status                  string
+	InvoiceMessageID        int
 	TelegramPaymentChargeID string
+	FailureReason           string
 	CreatedAt               string
 	UpdatedAt               string
 	PaidAt                  string
@@ -260,7 +262,9 @@ func (db *DB) migrate() error {
 			plan_slug TEXT NOT NULL,
 			amount_stars INTEGER NOT NULL,
 			status TEXT NOT NULL,
+			invoice_message_id INTEGER NOT NULL DEFAULT 0,
 			telegram_payment_charge_id TEXT NOT NULL DEFAULT '',
+			failure_reason TEXT NOT NULL DEFAULT '',
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL,
 			paid_at TEXT NOT NULL DEFAULT ''
@@ -285,6 +289,14 @@ func (db *DB) migrate() error {
 
 	for _, statement := range statements {
 		if _, err := db.sql.Exec(statement); err != nil {
+			return err
+		}
+	}
+	for _, migration := range []string{
+		`ALTER TABLE stars_orders ADD COLUMN invoice_message_id INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE stars_orders ADD COLUMN failure_reason TEXT NOT NULL DEFAULT ''`,
+	} {
+		if _, err := db.sql.Exec(migration); err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column name") {
 			return err
 		}
 	}
@@ -413,35 +425,61 @@ func (db *DB) SaveStarsOrder(ctx context.Context, order StarsOrder) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err := db.sql.ExecContext(ctx, `
 		INSERT INTO stars_orders (
-			payload, telegram_user_id, plan_slug, amount_stars, status, telegram_payment_charge_id, created_at, updated_at, paid_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			payload, telegram_user_id, plan_slug, amount_stars, status, invoice_message_id, telegram_payment_charge_id, failure_reason, created_at, updated_at, paid_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(payload) DO UPDATE SET
 			telegram_user_id=excluded.telegram_user_id,
 			plan_slug=excluded.plan_slug,
 			amount_stars=excluded.amount_stars,
 			status=excluded.status,
+			invoice_message_id=excluded.invoice_message_id,
 			telegram_payment_charge_id=excluded.telegram_payment_charge_id,
+			failure_reason=excluded.failure_reason,
 			updated_at=excluded.updated_at,
 			paid_at=excluded.paid_at
-	`, order.Payload, order.UserID, order.PlanSlug, order.AmountStars, order.Status, order.TelegramPaymentChargeID, now, now, order.PaidAt)
+	`, order.Payload, order.UserID, order.PlanSlug, order.AmountStars, order.Status, order.InvoiceMessageID, order.TelegramPaymentChargeID, order.FailureReason, now, now, order.PaidAt)
 	return err
 }
 
 func (db *DB) StarsOrderByPayload(ctx context.Context, payload string) (StarsOrder, error) {
 	var order StarsOrder
 	err := db.sql.QueryRowContext(ctx, `
-		SELECT payload, telegram_user_id, plan_slug, amount_stars, status, telegram_payment_charge_id, created_at, updated_at, paid_at
+		SELECT payload, telegram_user_id, plan_slug, amount_stars, status, invoice_message_id, telegram_payment_charge_id, failure_reason, created_at, updated_at, paid_at
 		FROM stars_orders
 		WHERE payload=?
-	`, payload).Scan(&order.Payload, &order.UserID, &order.PlanSlug, &order.AmountStars, &order.Status, &order.TelegramPaymentChargeID, &order.CreatedAt, &order.UpdatedAt, &order.PaidAt)
+	`, payload).Scan(&order.Payload, &order.UserID, &order.PlanSlug, &order.AmountStars, &order.Status, &order.InvoiceMessageID, &order.TelegramPaymentChargeID, &order.FailureReason, &order.CreatedAt, &order.UpdatedAt, &order.PaidAt)
 	return order, err
+}
+
+func (db *DB) MarkStarsOrderInvoiceSent(ctx context.Context, payload string, messageID int) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := db.sql.ExecContext(ctx, `UPDATE stars_orders SET status='invoice_sent', invoice_message_id=?, failure_reason='', updated_at=? WHERE payload=? AND status='pending'`, messageID, now, payload)
+	return err
+}
+
+func (db *DB) MarkStarsOrderPreCheckoutApproved(ctx context.Context, payload string) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := db.sql.ExecContext(ctx, `UPDATE stars_orders SET status='precheckout_approved', failure_reason='', updated_at=? WHERE payload=? AND status IN ('pending', 'invoice_sent')`, now, payload)
+	return err
+}
+
+func (db *DB) MarkStarsOrderFailed(ctx context.Context, payload, reason string) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := db.sql.ExecContext(ctx, `UPDATE stars_orders SET status='invoice_failed', failure_reason=?, updated_at=? WHERE payload=? AND status='pending'`, reason, now, payload)
+	return err
+}
+
+func (db *DB) MarkStarsOrderPreCheckoutRejected(ctx context.Context, payload, reason string) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := db.sql.ExecContext(ctx, `UPDATE stars_orders SET status='precheckout_rejected', failure_reason=?, updated_at=? WHERE payload=? AND status IN ('pending', 'invoice_sent', 'precheckout_approved')`, reason, now, payload)
+	return err
 }
 
 func (db *DB) MarkStarsOrderPaid(ctx context.Context, payload, chargeID string) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err := db.sql.ExecContext(ctx, `
 		UPDATE stars_orders
-		SET status='paid', telegram_payment_charge_id=?, paid_at=?, updated_at=?
+		SET status='paid', telegram_payment_charge_id=?, failure_reason='', paid_at=?, updated_at=?
 		WHERE payload=?
 	`, chargeID, now, now, payload)
 	return err

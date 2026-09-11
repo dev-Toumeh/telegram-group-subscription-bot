@@ -64,8 +64,6 @@ type Config struct {
 
 const defaultLanguage = "en"
 
-const defaultBotPlatformBaseURL = "http://10.48.220.203:8080"
-
 type App struct {
 	cfg           Config
 	db            *db.DB
@@ -140,6 +138,9 @@ func NewApp(ctx context.Context) (*App, error) {
 	opts := []tgbot.Option{
 		tgbot.WithHTTPClient(telegramPollTimeout, newTelegramHTTPClient()),
 		tgbot.WithAllowedUpdates(tgbot.AllowedUpdates{"message", "callback_query", "pre_checkout_query", "my_chat_member", "chat_member", "chat_join_request"}),
+		tgbot.WithErrorsHandler(func(err error) {
+			applogging.Eventf("[TELEGRAM_ERROR] %s", redactSecret(err.Error(), cfg.Token, "<BOT_TOKEN>"))
+		}),
 		tgbot.WithDefaultHandler(app.handleMessage),
 		tgbot.WithCallbackQueryDataHandler("plan:", tgbot.MatchTypePrefix, app.handlePlan),
 		tgbot.WithCallbackQueryDataHandler("admin:", tgbot.MatchTypePrefix, app.handleAdminCallback),
@@ -153,9 +154,6 @@ func NewApp(ctx context.Context) (*App, error) {
 				message := fmt.Sprintf(format, args...)
 				message = redactSecret(message, cfg.Token, "<BOT_TOKEN>")
 				applogging.Eventf("[TELEGRAM_RAW] %s", message)
-			}),
-			tgbot.WithErrorsHandler(func(err error) {
-				applogging.Eventf("[TELEGRAM_ERROR] %s", redactSecret(err.Error(), cfg.Token, "<BOT_TOKEN>"))
 			}),
 		)
 	}
@@ -282,7 +280,7 @@ func loadConfig() (Config, error) {
 		TONAPIBaseURL:         os.Getenv("TON_API_BASE_URL"),
 		PlanGiftStoreLinks:    make(map[string]string),
 		GoogleCloudProject:    os.Getenv("GOOGLE_CLOUD_PROJECT"),
-		BotPlatformBaseURL:    defaultString(os.Getenv("BOT_PLATFORM_BASE_URL"), defaultString(os.Getenv("HTTP_PUBLIC_BASE_URL"), defaultBotPlatformBaseURL)),
+		BotPlatformBaseURL:    defaultString(os.Getenv("BOT_PLATFORM_BASE_URL"), os.Getenv("HTTP_PUBLIC_BASE_URL")),
 		BotConfigAPIURL:       os.Getenv("BOT_CONFIG_API_URL"),
 		BotConfigAPIToken:     os.Getenv("BOT_CONFIG_API_TOKEN"),
 		DebugLog:              applogging.DebugEnabled(),
