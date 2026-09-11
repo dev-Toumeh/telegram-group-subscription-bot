@@ -233,6 +233,10 @@ func (a *App) HandleDemoUpdate(ctx context.Context, update *models.Update) {
 		a.handleChatJoinRequest(ctx, update.ChatJoinRequest)
 		return
 	}
+	if update.PreCheckoutQuery != nil {
+		a.handleStarsPreCheckout(ctx, a.bot, update)
+		return
+	}
 	if update.Message != nil {
 		a.handleMessage(ctx, a.bot, update)
 		return
@@ -539,6 +543,11 @@ func configureLogging(debugEnabled bool) {
 	if debugEnabled {
 		log.Printf("[APP] debug file logging enabled path=data/debug.log")
 	}
+}
+
+// ConfigureLogging enables the shared runtime logger for the outer demo process.
+func ConfigureLogging(debugEnabled bool) {
+	configureLogging(debugEnabled)
 }
 
 type importantLogWriter struct {

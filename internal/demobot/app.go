@@ -27,6 +27,7 @@ type config struct {
 	Token        string
 	ChannelID    string
 	OwnerID      int64
+	DebugLog     bool
 	TemplatePath string
 	SessionsDir  string
 	SessionTTL   time.Duration
@@ -63,6 +64,7 @@ func NewApp(ctx context.Context) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	normalbot.ConfigureLogging(cfg.DebugLog)
 	if err := ensureTemplate(ctx, cfg.TemplatePath); err != nil {
 		return nil, err
 	}
@@ -71,8 +73,11 @@ func NewApp(ctx context.Context) (*App, error) {
 	}
 
 	app := &App{cfg: cfg, sessions: &manager{cfg: cfg, sessions: map[int64]*session{}, paymentVideos: paymentvideo.New(""), paymentVideoFileIDs: paymentvideo.NewFileIDCache()}}
-	app.bot, err = tgbot.New(cfg.Token,
-		tgbot.WithAllowedUpdates(tgbot.AllowedUpdates{"message", "callback_query", "chat_join_request"}),
+	opts := []tgbot.Option{
+		tgbot.WithAllowedUpdates(tgbot.AllowedUpdates{"message", "callback_query", "pre_checkout_query", "chat_join_request"}),
+		tgbot.WithErrorsHandler(func(err error) {
+			log.Printf("[TELEGRAM_ERROR] %s", redactSecret(err.Error(), cfg.Token))
+		}),
 		tgbot.WithDefaultHandler(app.handleUpdate),
 		tgbot.WithCallbackQueryDataHandler("superadmin:", tgbot.MatchTypePrefix, app.handleSuperadminCallback),
 		tgbot.WithCallbackQueryDataHandler("demo:", tgbot.MatchTypePrefix, app.handleCallback),
@@ -80,7 +85,16 @@ func NewApp(ctx context.Context) (*App, error) {
 		tgbot.WithCallbackQueryDataHandler("admin:", tgbot.MatchTypePrefix, app.handleCallback),
 		tgbot.WithCallbackQueryDataHandler("menu:", tgbot.MatchTypePrefix, app.handleCallback),
 		tgbot.WithCallbackQueryDataHandler("payment:", tgbot.MatchTypePrefix, app.handleCallback),
-	)
+	}
+	if cfg.DebugLog {
+		opts = append(opts,
+			tgbot.WithDebug(),
+			tgbot.WithDebugHandler(func(format string, args ...any) {
+				log.Printf("[TELEGRAM_RAW] %s", redactSecret(fmt.Sprintf(format, args...), cfg.Token))
+			}),
+		)
+	}
+	app.bot, err = tgbot.New(cfg.Token, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -100,6 +114,20 @@ func (a *App) handleUpdate(ctx context.Context, _ *tgbot.Bot, update *models.Upd
 		s, err := a.sessions.forUser(ctx, userID)
 		if err != nil {
 			log.Printf("[DEMO] join_request_session_error user_id=%d error=%v", userID, err)
+			return
+		}
+		s.runtime.HandleDemoUpdate(ctx, update)
+		return
+	}
+	if update.PreCheckoutQuery != nil {
+		if update.PreCheckoutQuery.From == nil {
+			log.Printf("[PAYMENT] stars precheckout_reject reason=user_missing")
+			return
+		}
+		userID := update.PreCheckoutQuery.From.ID
+		s, err := a.sessions.forUser(ctx, userID)
+		if err != nil {
+			log.Printf("[PAYMENT] stars precheckout_session_error user_id=%d error=%v", userID, err)
 			return
 		}
 		s.runtime.HandleDemoUpdate(ctx, update)
@@ -152,6 +180,18 @@ func (a *App) handleCallback(ctx context.Context, b *tgbot.Bot, update *models.U
 		_, _ = b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{CallbackQueryID: update.CallbackQuery.ID})
 		return
 	}
+	if strings.HasPrefix(data, "payment:stars:") {
+		slug := strings.TrimPrefix(data, "payment:stars:")
+		amount, ok := a.cfg.Plans[slug]
+		if !ok {
+			a.send(chatID, "This demo plan is unavailable.", nil)
+		} else {
+			lang := a.demoLanguage(ctx, s, user.LanguageCode)
+			a.sendHTML(chatID, starsDemoPaymentText(lang, slug, amount), starsDemoKeyboard(lang, slug, amount))
+		}
+		_, _ = b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{CallbackQueryID: update.CallbackQuery.ID})
+		return
+	}
 	if strings.HasPrefix(data, "demo:usdt:wallet:") {
 		_, _ = b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{
 			CallbackQueryID: update.CallbackQuery.ID,
@@ -163,6 +203,12 @@ func (a *App) handleCallback(ctx context.Context, b *tgbot.Bot, update *models.U
 	if strings.HasPrefix(data, "demo:confirm:usdt:") {
 		slug := strings.TrimPrefix(data, "demo:confirm:usdt:")
 		a.confirmDemoUSDTPayment(ctx, chatID, user.ID, slug, s)
+		_, _ = b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{CallbackQueryID: update.CallbackQuery.ID})
+		return
+	}
+	if strings.HasPrefix(data, "demo:confirm:stars:") {
+		slug := strings.TrimPrefix(data, "demo:confirm:stars:")
+		a.confirmDemoStarsPayment(ctx, chatID, user.ID, slug, s)
 		_, _ = b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{CallbackQueryID: update.CallbackQuery.ID})
 		return
 	}
@@ -258,6 +304,20 @@ func (a *App) confirmDemoUSDTPayment(ctx context.Context, chatID, userID int64, 
 	}
 	a.sessions.setInvite(userID, invite)
 	log.Printf("[DEMO] payment_confirmed user_id=%d plan=%s method=demo_usdt", userID, slug)
+}
+
+func (a *App) confirmDemoStarsPayment(ctx context.Context, chatID, userID int64, slug string, s *session) {
+	if _, ok := a.cfg.Plans[slug]; !ok {
+		a.send(chatID, "This demo plan is unavailable.", nil)
+		return
+	}
+	invite, err := s.runtime.ConfirmDemoStarsPayment(ctx, chatID, userID, slug)
+	if err != nil {
+		log.Printf("[DEMO] stars_confirmation_error user_id=%d plan=%s error=%v", userID, slug, err)
+		return
+	}
+	a.sessions.setInvite(userID, invite)
+	log.Printf("[PAYMENT] stars demo_payment_confirmed user_id=%d plan=%s", userID, slug)
 }
 
 func (a *App) createInvite(ctx context.Context, userID int64, expiresAt time.Time) (string, error) {
@@ -395,6 +455,7 @@ func loadConfig() (config, error) {
 	}
 	cfg := config{
 		Token: os.Getenv("BOT_TOKEN"), ChannelID: os.Getenv("PRIVATE_CHANNEL_ID"), OwnerID: ownerID,
+		DebugLog:     parseBool(os.Getenv("DEBUG_LOG")),
 		TemplatePath: defaultValue(os.Getenv("DEMO_TEMPLATE_DB_PATH"), "./data/demo-template.db"), SessionsDir: defaultValue(os.Getenv("DEMO_SESSIONS_DIR"), "./data/demo-sessions"), SessionTTL: ttl,
 		Plans: map[string]string{"1m": defaultValue(os.Getenv("DEMO_PLAN_1M"), "10"), "3m": defaultValue(os.Getenv("DEMO_PLAN_3M"), "20"), "6m": defaultValue(os.Getenv("DEMO_PLAN_6M"), "30")},
 	}
@@ -402,6 +463,22 @@ func loadConfig() (config, error) {
 		return config{}, fmt.Errorf("BOT_TOKEN and PRIVATE_CHANNEL_ID are required")
 	}
 	return cfg, nil
+}
+
+func parseBool(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
+func redactSecret(value, secret string) string {
+	if strings.TrimSpace(secret) == "" {
+		return value
+	}
+	return strings.ReplaceAll(value, secret, "<BOT_TOKEN>")
 }
 
 func checkpointTemplate(ctx context.Context, path string) error {
@@ -465,6 +542,44 @@ func usdtDemoKeyboard(lang, slug string) models.ReplyMarkup {
 		{{Text: text.Button(lang, text.ButtonCheckPayment), CallbackData: "demo:confirm:usdt:" + slug}},
 		{{Text: text.Button(lang, text.ButtonMainMenu), CallbackData: "menu:main"}},
 	}}
+}
+
+func starsDemoKeyboard(lang, slug, amount string) models.ReplyMarkup {
+	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
+		{{Text: starsDemoPayButton(lang, amount), CallbackData: "demo:confirm:stars:" + slug}},
+	}}
+}
+
+func starsDemoPaymentText(lang, slug, amount string) string {
+	title := text.Message(lang, text.MessageStarsInvoiceTitle, demoPlanLabel(lang, slug))
+	description := text.Message(lang, text.MessageStarsInvoiceDescription)
+	switch lang {
+	case string(text.AR):
+		return fmt.Sprintf("⭐ <b>%s</b>\n\n%s\n\nالمبلغ: <b>%s ⭐</b>", title, description, amount)
+	case string(text.DE):
+		return fmt.Sprintf("⭐ <b>%s</b>\n\n%s\n\nBetrag: <b>%s ⭐</b>", title, description, amount)
+	case string(text.ES):
+		return fmt.Sprintf("⭐ <b>%s</b>\n\n%s\n\nImporte: <b>%s ⭐</b>", title, description, amount)
+	case string(text.FR):
+		return fmt.Sprintf("⭐ <b>%s</b>\n\n%s\n\nMontant : <b>%s ⭐</b>", title, description, amount)
+	default:
+		return fmt.Sprintf("⭐ <b>%s</b>\n\n%s\n\nAmount: <b>%s ⭐</b>", title, description, amount)
+	}
+}
+
+func starsDemoPayButton(lang, amount string) string {
+	switch lang {
+	case string(text.AR):
+		return fmt.Sprintf("⭐ دفع %s نجمة", amount)
+	case string(text.DE):
+		return fmt.Sprintf("⭐ %s Stars bezahlen", amount)
+	case string(text.ES):
+		return fmt.Sprintf("⭐ Pagar %s Stars", amount)
+	case string(text.FR):
+		return fmt.Sprintf("⭐ Payer %s Stars", amount)
+	default:
+		return fmt.Sprintf("⭐ Pay %s Stars", amount)
+	}
 }
 
 func usdtDemoPaymentText(lang, slug, amount string, userID int64) string {

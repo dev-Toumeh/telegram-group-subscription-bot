@@ -44,6 +44,55 @@ func TestRevenueStatsSeparatesDollarPaymentsAndStars(t *testing.T) {
 	}
 }
 
+func TestStarsOrderRecordsInvoiceLifecycleAndFailures(t *testing.T) {
+	ctx := context.Background()
+	database := openDBForTest(t)
+
+	if err := database.SaveStarsOrder(ctx, StarsOrder{Payload: "paid-order", UserID: 1001, PlanSlug: "1m", AmountStars: 10, Status: "pending"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.MarkStarsOrderInvoiceSent(ctx, "paid-order", 77); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.MarkStarsOrderPreCheckoutApproved(ctx, "paid-order"); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.MarkStarsOrderPaid(ctx, "paid-order", "charge-1"); err != nil {
+		t.Fatal(err)
+	}
+	paid, err := database.StarsOrderByPayload(ctx, "paid-order")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if paid.Status != "paid" || paid.InvoiceMessageID != 77 || paid.TelegramPaymentChargeID != "charge-1" || paid.FailureReason != "" {
+		t.Fatalf("paid Stars order = %+v", paid)
+	}
+	if err := database.MarkStarsOrderPreCheckoutRejected(ctx, "paid-order", "duplicate checkout"); err != nil {
+		t.Fatal(err)
+	}
+	paid, err = database.StarsOrderByPayload(ctx, "paid-order")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if paid.Status != "paid" || paid.FailureReason != "" {
+		t.Fatalf("a late checkout rejection changed a paid Stars order: %+v", paid)
+	}
+
+	if err := database.SaveStarsOrder(ctx, StarsOrder{Payload: "failed-order", UserID: 1001, PlanSlug: "1m", AmountStars: 10, Status: "pending"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.MarkStarsOrderFailed(ctx, "failed-order", "telegram unavailable"); err != nil {
+		t.Fatal(err)
+	}
+	failed, err := database.StarsOrderByPayload(ctx, "failed-order")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failed.Status != "invoice_failed" || failed.FailureReason != "telegram unavailable" {
+		t.Fatalf("failed Stars order = %+v", failed)
+	}
+}
+
 func TestVisitStatsCountOnlyRecordedStarts(t *testing.T) {
 	ctx := context.Background()
 	database := openDBForTest(t)

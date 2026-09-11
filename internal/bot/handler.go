@@ -1078,7 +1078,7 @@ func (a *App) startStarsPayment(ctx context.Context, chatID int64, userID int64,
 	}
 	_ = a.db.ClearPaymentAttempt(ctx, userID)
 	log.Printf("[PAYMENT] stars start user=%d plan=%s amount=%d payload=%s", userID, slug, starsAmount, payload)
-	_, err = a.bot.SendInvoice(ctx, &tgbot.SendInvoiceParams{
+	invoice, err := a.bot.SendInvoice(ctx, &tgbot.SendInvoiceParams{
 		ChatID:        chatID,
 		Title:         text.Message(lang, text.MessageStarsInvoiceTitle, planLabel(lang, slug)),
 		Description:   text.Message(lang, text.MessageStarsInvoiceDescription),
@@ -1091,8 +1091,27 @@ func (a *App) startStarsPayment(ctx context.Context, chatID int64, userID int64,
 	})
 	a.logTelegram("SendInvoice(stars)", chatID, 0, payload, nil, err)
 	if err != nil {
+		reason := starsFailureReason(err, a.cfg.Token)
+		if stateErr := a.db.MarkStarsOrderFailed(ctx, payload, reason); stateErr != nil {
+			log.Printf("[PAYMENT] stars invoice_failure_state_error user=%d plan=%s payload=%s error=%v", userID, slug, payload, stateErr)
+		}
+		log.Printf("[PAYMENT] stars invoice_failed user=%d plan=%s amount=%d payload=%s error=%s", userID, slug, starsAmount, payload, reason)
 		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), paymentMethodKeyboard(lang, slug, admin))
+		return
 	}
+	if invoice == nil {
+		const reason = "telegram returned an empty invoice response"
+		if stateErr := a.db.MarkStarsOrderFailed(ctx, payload, reason); stateErr != nil {
+			log.Printf("[PAYMENT] stars invoice_failure_state_error user=%d plan=%s payload=%s error=%v", userID, slug, payload, stateErr)
+		}
+		log.Printf("[PAYMENT] stars invoice_failed user=%d plan=%s amount=%d payload=%s error=%s", userID, slug, starsAmount, payload, reason)
+		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), paymentMethodKeyboard(lang, slug, admin))
+		return
+	}
+	if stateErr := a.db.MarkStarsOrderInvoiceSent(ctx, payload, invoice.ID); stateErr != nil {
+		log.Printf("[PAYMENT] stars invoice_sent_state_error user=%d plan=%s payload=%s message=%d error=%v", userID, slug, payload, invoice.ID, stateErr)
+	}
+	log.Printf("[PAYMENT] stars invoice_sent user=%d plan=%s amount=%d payload=%s message=%d", userID, slug, starsAmount, payload, invoice.ID)
 }
 
 func (a *App) handleStarsPreCheckout(ctx context.Context, b *tgbot.Bot, update *models.Update) {
@@ -1100,6 +1119,9 @@ func (a *App) handleStarsPreCheckout(ctx context.Context, b *tgbot.Bot, update *
 	lang := a.langFor(ctx, query.From)
 	fail := func(reason string) {
 		log.Printf("[PAYMENT] stars precheckout_reject payload=%s reason=%s", query.InvoicePayload, reason)
+		if stateErr := a.db.MarkStarsOrderPreCheckoutRejected(ctx, query.InvoicePayload, reason); stateErr != nil {
+			log.Printf("[PAYMENT] stars precheckout_reject_state_error payload=%s error=%v", query.InvoicePayload, stateErr)
+		}
 		_, err := b.AnswerPreCheckoutQuery(ctx, &tgbot.AnswerPreCheckoutQueryParams{
 			PreCheckoutQueryID: query.ID,
 			OK:                 false,
@@ -1113,7 +1135,7 @@ func (a *App) handleStarsPreCheckout(ctx context.Context, b *tgbot.Bot, update *
 		fail("order_not_found")
 		return
 	}
-	if order.Status != "pending" {
+	if !starsOrderAwaitingPayment(order.Status) {
 		fail("order_not_pending")
 		return
 	}
@@ -1131,6 +1153,18 @@ func (a *App) handleStarsPreCheckout(ctx context.Context, b *tgbot.Bot, update *
 		OK:                 true,
 	})
 	a.logCallbackAnswer("AnswerPreCheckoutQuery", query.ID, "", answerErr)
+	if answerErr != nil {
+		reason := "answer_failed: " + starsFailureReason(answerErr, a.cfg.Token)
+		if stateErr := a.db.MarkStarsOrderPreCheckoutRejected(ctx, order.Payload, reason); stateErr != nil {
+			log.Printf("[PAYMENT] stars precheckout_answer_state_error payload=%s error=%v", order.Payload, stateErr)
+		}
+		return
+	}
+	if stateErr := a.db.MarkStarsOrderPreCheckoutApproved(ctx, order.Payload); stateErr != nil {
+		log.Printf("[PAYMENT] stars precheckout_state_error user=%d plan=%s payload=%s error=%v", order.UserID, order.PlanSlug, order.Payload, stateErr)
+		return
+	}
+	log.Printf("[PAYMENT] stars precheckout_approved user=%d plan=%s amount=%d payload=%s", order.UserID, order.PlanSlug, order.AmountStars, order.Payload)
 }
 
 func (a *App) handleStarsSuccessfulPayment(ctx context.Context, update *models.Update) {
@@ -1138,7 +1172,7 @@ func (a *App) handleStarsSuccessfulPayment(ctx context.Context, update *models.U
 	lang := a.langFor(ctx, update.Message.From)
 	chatID := update.Message.Chat.ID
 	order, err := a.db.StarsOrderByPayload(ctx, payment.InvoicePayload)
-	if err != nil || order.Status != "pending" {
+	if err != nil || !starsOrderAwaitingPayment(order.Status) {
 		log.Printf("[PAYMENT] stars success_unknown payload=%s error=%v", payment.InvoicePayload, err)
 		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
 		return
@@ -1164,6 +1198,26 @@ func (a *App) handleStarsSuccessfulPayment(ctx context.Context, update *models.U
 	}
 	log.Printf("[PAYMENT] stars success user=%d plan=%s amount=%d charge_id=%s", order.UserID, order.PlanSlug, order.AmountStars, payment.TelegramPaymentChargeID)
 	a.sendText(ctx, chatID, text.Message(lang, text.MessageRedeemSuccess, outcome.InviteLink, outcome.ExpiresAt.Format("2006-01-02")), purchasedSubscriptionKeyboard(lang))
+}
+
+func starsOrderAwaitingPayment(status string) bool {
+	return status == "pending" || status == "invoice_sent" || status == "precheckout_approved"
+}
+
+func starsFailureReason(err error, botToken string) string {
+	if err == nil {
+		return ""
+	}
+	reason := err.Error()
+	if strings.TrimSpace(botToken) != "" {
+		reason = strings.ReplaceAll(reason, botToken, "<BOT_TOKEN>")
+	}
+	const maxLength = 1000
+	runes := []rune(reason)
+	if len(runes) > maxLength {
+		reason = string(runes[:maxLength])
+	}
+	return reason
 }
 
 func (a *App) startTONPayment(ctx context.Context, chatID int64, messageID int, userID int64, lang, slug string) {

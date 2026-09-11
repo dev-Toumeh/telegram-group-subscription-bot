@@ -111,6 +111,28 @@ func TestUSDTPaymentTextShowsDummyTransferData(t *testing.T) {
 	}
 }
 
+func TestStarsDemoCheckoutLooksLikePaymentAndUsesInternalConfirmation(t *testing.T) {
+	message := starsDemoPaymentText("en", "1m", "10")
+	for _, value := range []string{"⭐ <b>", "Subscribe 1 Month", "Amount: <b>10 ⭐</b>"} {
+		if !strings.Contains(message, value) {
+			t.Fatalf("Stars demo checkout is missing %q: %q", value, message)
+		}
+	}
+	keyboard, ok := starsDemoKeyboard("en", "1m", "10").(*models.InlineKeyboardMarkup)
+	if !ok {
+		t.Fatal("Stars demo keyboard is not inline")
+	}
+	if got := keyboard.InlineKeyboard[0][0].Text; got != "⭐ Pay 10 Stars" {
+		t.Fatalf("Stars payment button = %q", got)
+	}
+	if got := keyboard.InlineKeyboard[0][0].CallbackData; got != "demo:confirm:stars:1m" {
+		t.Fatalf("Stars confirmation callback = %q", got)
+	}
+	if len(keyboard.InlineKeyboard) != 1 {
+		t.Fatalf("Stars demo checkout has %d button rows, want only the payment button", len(keyboard.InlineKeyboard))
+	}
+}
+
 func TestTemplateUpdatesApplyOnlyToNewSessions(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()
