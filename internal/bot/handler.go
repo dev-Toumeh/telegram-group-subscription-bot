@@ -1688,9 +1688,6 @@ func (a *App) landingPageDescriptionPromptText(ctx context.Context, lang string)
 
 func (a *App) landingPageDescription(ctx context.Context, lang string) string {
 	fallback := text.Message(lang, text.MessagePromoDescription)
-	if a.cfg.DemoMode {
-		fallback = text.Message(lang, text.MessageDemoLandingPageDescription)
-	}
 	value, err := a.db.LocalizedSetting(ctx, "landing_page_description", lang, fallback)
 	if err != nil || strings.TrimSpace(value) == "" {
 		return fallback

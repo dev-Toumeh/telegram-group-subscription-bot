@@ -74,3 +74,11 @@ func TestWithMenuDividerKeepsLandingPageMarkupWidth(t *testing.T) {
 		t.Fatalf("landing page with divider = %q", got)
 	}
 }
+
+func TestDefaultLandingPageExplainsHowToReplaceItInEveryLanguage(t *testing.T) {
+	for _, lang := range supportedLanguages {
+		if message := Message(string(lang), MessagePromoDescription); !strings.Contains(message, "/admin") {
+			t.Errorf("%s default landing page text = %q", lang, message)
+		}
+	}
+}

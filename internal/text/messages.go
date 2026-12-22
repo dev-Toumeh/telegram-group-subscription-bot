@@ -84,7 +84,6 @@ const (
 	MessagePaymentTryLater               Key = "message_payment_try_later"
 	MessageDemoGiftCardInstructions      Key = "message_demo_gift_card_instructions"
 	MessageDemoVerificationAccepted      Key = "message_demo_verification_accepted"
-	MessageDemoLandingPageDescription    Key = "message_demo_landing_page_description"
 	MessageDemoSendReferenceFirst        Key = "message_demo_send_reference_first"
 	MessagePaymentNotActivated           Key = "message_payment_not_activated"
 	MessageAdminPaymentNotActivated      Key = "message_admin_payment_not_activated"
@@ -121,11 +120,11 @@ var messages = map[Key]map[Lang]string{
 		FR: "Bienvenue" + menuDivider + "Choisissez l'abonnement qui vous convient.",
 	},
 	MessagePromoDescription: {
-		AR: "احصل على وصول كامل إلى أرشيف ضخم يضم مئات الصور والفيديوهات الحصرية والنادرة لأقدام مشاهير العرب، بحر من المحتوى المميز والحصري، لقطات وصور يصعب العثور عليها في أي مكان آخر.",
-		DE: "Dieses Werbevideo gibt einen kurzen Überblick über den Dienst.",
-		EN: "This promotional video gives a quick overview of the service.",
-		ES: "Este vídeo promocional ofrece un resumen rápido del servicio.",
-		FR: "Cette vidéo promotionnelle présente rapidement le service.",
+		AR: "أستبدل هذا النص بالوصف الخاص بالاشتراك الذي تقدمه, يمكنك القيام بذلك عن طريق أرسال /admin ومن ثم تحديث صفحة البداية ⬅️ تحديث وصف صفحة البداية.",
+		DE: "Ersetzen Sie diesen Text durch die Beschreibung Ihres Abonnements. Senden Sie dazu /admin und aktualisieren Sie anschließend die Startseite ⬅️ Startseitenbeschreibung aktualisieren.",
+		EN: "Replace this text with the description of the subscription you are offering. You can do this by sending /admin and then refreshing the homepage ⬅️ Refresh homepage description.",
+		ES: "Reemplaza este texto con la descripción de la suscripción que ofreces. Puedes hacerlo enviando /admin y luego actualizando la página de inicio ⬅️ Actualizar descripción de la página de inicio.",
+		FR: "Remplacez ce texte par la description de l'abonnement que vous proposez. Pour ce faire, saisissez /admin puis actualisez la page d'accueil ⬅️ Actualiser la description de la page d'accueil.",
 	},
 	MessageLandingPageTitle: {
 		AR: "صفحة البداية" + menuDivider + "اختر ما تريد تحديثه.",
@@ -604,13 +603,6 @@ var messages = map[Key]map[Lang]string{
 		EN: "✅ Demo verification code accepted.\n\nCurrency: USDC\nAmount: %s USDC\n\nTry the following demo Gift Card code to complete the flow:\n<code>%s</code>",
 		ES: "✅ Código de verificación de prueba aceptado.\n\nMoneda: USDC\nImporte: %s USDC\n\nPrueba este código de tarjeta regalo para completar el flujo:\n<code>%s</code>",
 		FR: "✅ Code de vérification de démonstration accepté.\n\nDevise : USDC\nMontant : %s USDC\n\nEssayez ce code de carte cadeau pour terminer le parcours :\n<code>%s</code>",
-	},
-	MessageDemoLandingPageDescription: {
-		AR: "أستبدل هذا النص بالوصف الخاص بالاشتراك الذي تقدمه, يمكنك القيام بذلك عن طريق أرسال /admin ومن ثم تحديث صفحة البداية ⬅️ تحديث وصف صفحة البداية.",
-		DE: "Ersetzen Sie diesen Text durch die Beschreibung Ihres Abonnements. Senden Sie dazu /admin und aktualisieren Sie anschließend die Startseite ⬅️ Startseitenbeschreibung aktualisieren.",
-		EN: "Replace this text with the description of the subscription you are offering. You can do this by sending /admin and then refreshing the homepage ⬅️ Refresh homepage description.",
-		ES: "Reemplaza este texto con la descripción de la suscripción que ofreces. Puedes hacerlo enviando /admin y luego actualizando la página de inicio ⬅️ Actualizar descripción de la página de inicio.",
-		FR: "Remplacez ce texte par la description de l'abonnement que vous proposez. Pour ce faire, saisissez /admin puis actualisez la page d'accueil ⬅️ Actualiser la description de la page d'accueil.",
 	},
 	MessageDemoSendReferenceFirst: {
 		AR: "يرجى إرسال كود التحقق الخاص بالبطاقة أولًا إن كان متاحًا.\n\nنطلب كود التحقق لأنه يساعدنا على التأكد من أن البطاقة صالحة، وأن العملة مقبولة، وأن المبلغ مطابق للخطة قبل أن ترسل كود الهدية الحقيقي.\n\nكود التحقق اختياري، وبعض البائعين لا يرسلونه مع كود الهدية. إذا لم يكن متاحًا لديك، اضغط على زر الانتقال لإرسال كود الهدية.\n\nكود التحقق يتكوّن من 16 رقمًا.",
