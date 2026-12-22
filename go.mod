@@ -1,6 +1,6 @@
 module wiki-subscription
 
-go 1.22.1
+go 1.27.5
 
 require (
 	cloud.google.com/go/translate v1.12.0

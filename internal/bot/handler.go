@@ -588,6 +588,10 @@ func (a *App) handleGiftCode(ctx context.Context, chatID int64, userID int64, la
 	cfg := a.paymentConfig(ctx)
 	outcome, err := a.paymentFlow(cfg).HandleCode(ctx, userID, value, a.bot)
 	if err != nil {
+		if errors.Is(err, paymentflow.ErrPaymentNotSaved) {
+			a.reportUnsavedPayment(ctx, chatID, userID, lang, outcome, backToMainMenuKeyboard(lang))
+			return
+		}
 		if errors.Is(err, paymentflow.ErrRedeemLimitHit) {
 			a.sendText(ctx, chatID, text.Message(lang, text.MessageRedeemLimitHit), backToMainMenuKeyboard(lang))
 			return
@@ -1163,33 +1167,30 @@ func (a *App) handleStarsSuccessfulPayment(ctx context.Context, update *models.U
 	payment := update.Message.SuccessfulPayment
 	lang := a.langFor(ctx, update.Message.From)
 	chatID := update.Message.Chat.ID
+	received := paymentflow.RedeemOutcome{Reference: payment.TelegramPaymentChargeID, Token: payment.Currency, Amount: strconv.Itoa(payment.TotalAmount)}
 	order, err := a.db.StarsOrderByPayload(ctx, payment.InvoicePayload)
-	if err != nil || !starsOrderAwaitingPayment(order.Status) {
+	if err != nil {
 		applogging.Eventf("[PAYMENT] stars success_unknown payload=%s error=%v", payment.InvoicePayload, err)
-		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
+		a.reportUnsavedPayment(ctx, chatID, update.Message.From.ID, lang, received, backToMainMenuKeyboard(lang))
 		return
 	}
+	received.PlanSlug = order.PlanSlug
 	if payment.Currency != "XTR" || payment.TotalAmount != order.AmountStars {
 		applogging.Eventf("[PAYMENT] stars success_mismatch user=%d plan=%s expected=%d got=%d currency=%s payload=%s", order.UserID, order.PlanSlug, order.AmountStars, payment.TotalAmount, payment.Currency, payment.InvoicePayload)
-		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
+		a.reportUnsavedPayment(ctx, chatID, order.UserID, lang, received, backToMainMenuKeyboard(lang))
 		return
 	}
-	if err := a.db.MarkStarsOrderPaid(ctx, order.Payload, payment.TelegramPaymentChargeID); err != nil {
+	outcome, err := a.flow.ConfirmExternalPayment(ctx, order.UserID, order.PlanSlug, payment.TelegramPaymentChargeID, "XTR", strconv.Itoa(order.AmountStars), db.ClaimStarsOrder(order.Payload, payment.TelegramPaymentChargeID), a.bot)
+	if err != nil {
 		if errors.Is(err, db.ErrOrderNotPayable) {
 			applogging.Eventf("[PAYMENT] stars already_processed user=%d plan=%s payload=%s", order.UserID, order.PlanSlug, order.Payload)
 			return
 		}
-		applogging.Eventf("[PAYMENT] stars mark_paid_error user=%d plan=%s payload=%s error=%v", order.UserID, order.PlanSlug, order.Payload, err)
-		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
-		return
-	}
-	outcome, err := a.flow.ConfirmExternalPayment(ctx, order.UserID, order.PlanSlug, payment.TelegramPaymentChargeID, "XTR", strconv.Itoa(order.AmountStars), a.bot)
-	if err != nil {
 		if errors.Is(err, paymentflow.ErrInviteLink) {
 			a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, outcome.ExpiresAt.Format("2006-01-02")), purchasedSubscriptionKeyboard(lang))
 			return
 		}
-		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
+		a.reportUnsavedPayment(ctx, chatID, order.UserID, lang, received, backToMainMenuKeyboard(lang))
 		return
 	}
 	applogging.Eventf("[PAYMENT] stars success user=%d plan=%s amount=%d charge_id=%s", order.UserID, order.PlanSlug, order.AmountStars, payment.TelegramPaymentChargeID)
@@ -1230,66 +1231,14 @@ func (a *App) startTONPayment(ctx context.Context, chatID int64, source *models.
 		return
 	}
 	_ = a.db.ClearPaymentAttempt(ctx, userID)
-	if err := a.db.SaveTONOrder(ctx, db.TONOrder{
-		UserID:    userID,
-		PlanSlug:  slug,
-		AmountTON: plan.AmountTON,
-		Comment:   comment,
-		Status:    "pending",
-	}); err != nil {
+	comment, err = a.openCryptoOrder(ctx, db.MethodTON, userID, slug, plan.AmountTON, comment)
+	if err != nil {
 		a.replaceSourceText(ctx, chatID, source, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
 		return
 	}
 	applogging.Eventf("[PAYMENT] ton start user=%d plan=%s amount=%s comment=%s", userID, slug, plan.AmountTON, comment)
 	walletURL := "https://t.me/wallet"
 	a.replaceSourceHTMLText(ctx, chatID, source, text.Message(lang, text.MessageTONPaymentInstructions, planLabel(lang, slug), plan.AmountTON, html.EscapeString(cfg.TONReceiveAddress), html.EscapeString(comment)), tonPaymentKeyboard(lang, walletURL))
-}
-
-func (a *App) checkTONPayment(ctx context.Context, chatID int64, userID int64, lang string) {
-	cfg := a.paymentConfig(ctx)
-	order, err := a.db.TONOrder(ctx, userID)
-	if err != nil || order.Status != "pending" {
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageTONPaymentExpired), backToMainMenuKeyboard(lang))
-		return
-	}
-	createdAt := paymentflow.ParseRFC3339Time(order.CreatedAt)
-	if time.Since(createdAt) > 24*time.Hour {
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageTONPaymentExpired), backToMainMenuKeyboard(lang))
-		return
-	}
-	if !a.usdtCredentialsConfigured(cfg) {
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageTONPaymentMissingConfig), backToMainMenuKeyboard(lang))
-		return
-	}
-	payment, found, err := a.tonClient(cfg).FindPayment(ctx, cfg.TONReceiveAddress, order.AmountTON, order.Comment, createdAt.Add(-5*time.Minute))
-	if err != nil {
-		applogging.Eventf("[PAYMENT] ton check_error user=%d plan=%s amount=%s comment=%s error=%v", userID, order.PlanSlug, order.AmountTON, order.Comment, err)
-		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), tonPaymentKeyboard(lang, ""))
-		return
-	}
-	if !found {
-		applogging.Eventf("[PAYMENT] ton not_found user=%d plan=%s amount=%s comment=%s", userID, order.PlanSlug, order.AmountTON, order.Comment)
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageTONPaymentNotFound), tonPaymentKeyboard(lang, ""))
-		return
-	}
-	if err := a.db.MarkTONOrderPaid(ctx, userID, order.Comment, payment.TxHash); err != nil {
-		if errors.Is(err, db.ErrOrderNotPayable) {
-			applogging.Eventf("[PAYMENT] ton already_processed user=%d plan=%s tx=%s", userID, order.PlanSlug, payment.TxHash)
-			return
-		}
-		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
-		return
-	}
-	outcome, err := a.flow.ConfirmExternalPayment(ctx, userID, order.PlanSlug, payment.TxHash, "TON", order.AmountTON, a.bot)
-	if err != nil {
-		if errors.Is(err, paymentflow.ErrInviteLink) {
-			a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, outcome.ExpiresAt.Format("2006-01-02")), purchasedSubscriptionKeyboard(lang))
-			return
-		}
-		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
-		return
-	}
-	a.sendText(ctx, chatID, text.Message(lang, text.MessageRedeemSuccess, outcome.InviteLink, outcome.ExpiresAt.Format("2006-01-02")), purchasedSubscriptionKeyboard(lang))
 }
 
 func (a *App) startUSDTPayment(ctx context.Context, chatID int64, source *models.Message, userID int64, lang, slug string) {
@@ -1309,7 +1258,8 @@ func (a *App) startUSDTPayment(ctx context.Context, chatID int64, source *models
 		return
 	}
 	_ = a.db.ClearPaymentAttempt(ctx, userID)
-	if err := a.db.SaveUSDTOrder(ctx, db.USDTOrder{UserID: userID, PlanSlug: slug, AmountUSDT: plan.AmountUSDT, Comment: comment, Status: "pending"}); err != nil {
+	comment, err = a.openCryptoOrder(ctx, db.MethodUSDT, userID, slug, plan.AmountUSDT, comment)
+	if err != nil {
 		a.replaceSourceText(ctx, chatID, source, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
 		return
 	}
@@ -1324,54 +1274,6 @@ func (a *App) startUSDTPayment(ctx context.Context, chatID int64, source *models
 	if !a.replaceWithPaymentVideo(ctx, chatID, source.ID, paymentvideo.USDT, lang, value, markup, models.ParseModeHTML) {
 		a.replacePaymentTextFallback(ctx, chatID, source.ID, value, markup, models.ParseModeHTML)
 	}
-}
-
-func (a *App) checkUSDTPayment(ctx context.Context, chatID int64, userID int64, lang string) {
-	cfg := a.paymentConfig(ctx)
-	order, err := a.db.USDTOrder(ctx, userID)
-	if err != nil || order.Status != "pending" {
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageUSDTPaymentExpired), backToMainMenuKeyboard(lang))
-		return
-	}
-	createdAt := paymentflow.ParseRFC3339Time(order.CreatedAt)
-	if time.Since(createdAt) > 24*time.Hour {
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageUSDTPaymentExpired), backToMainMenuKeyboard(lang))
-		return
-	}
-	if !a.usdtCredentialsConfigured(cfg) {
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageUSDTPaymentMissingConfig), backToMainMenuKeyboard(lang))
-		return
-	}
-	payment, found, err := a.tonClient(cfg).FindUSDTTransfer(ctx, cfg.TONReceiveAddress, order.AmountUSDT, order.Comment, createdAt.Add(-5*time.Minute))
-	if err != nil {
-		applogging.Eventf("[PAYMENT] usdt check_error user=%d plan=%s error=%v", userID, order.PlanSlug, err)
-		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), usdtPaymentKeyboard(lang, ""))
-		return
-	}
-	if !found {
-		applogging.Eventf("[PAYMENT] usdt not_found user=%d plan=%s", userID, order.PlanSlug)
-		a.sendText(ctx, chatID, text.Message(lang, text.MessageUSDTPaymentNotFound), usdtPaymentKeyboard(lang, ""))
-		return
-	}
-	if err := a.db.MarkUSDTOrderPaid(ctx, userID, order.Comment, payment.TxHash); err != nil {
-		if errors.Is(err, db.ErrOrderNotPayable) {
-			applogging.Eventf("[PAYMENT] usdt already_processed user=%d plan=%s tx=%s", userID, order.PlanSlug, payment.TxHash)
-			return
-		}
-		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
-		return
-	}
-	outcome, err := a.flow.ConfirmExternalPayment(ctx, userID, order.PlanSlug, payment.TxHash, "USDT", order.AmountUSDT, a.bot)
-	if err != nil {
-		if errors.Is(err, paymentflow.ErrInviteLink) {
-			a.sendText(ctx, chatID, text.Message(lang, text.MessageInviteLinkFailed, outcome.ExpiresAt.Format("2006-01-02")), purchasedSubscriptionKeyboard(lang))
-			return
-		}
-		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
-		return
-	}
-	applogging.Eventf("[PAYMENT] usdt paid user=%d plan=%s amount=%s tx=%s", userID, order.PlanSlug, order.AmountUSDT, payment.TxHash)
-	a.sendText(ctx, chatID, text.Message(lang, text.MessageRedeemSuccess, outcome.InviteLink, outcome.ExpiresAt.Format("2006-01-02")), purchasedSubscriptionKeyboard(lang))
 }
 
 func (a *App) sendKnownReferenceFailure(ctx context.Context, chatID int64, lang string, attempt db.PaymentAttempt) bool {

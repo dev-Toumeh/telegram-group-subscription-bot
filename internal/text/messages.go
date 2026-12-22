@@ -82,6 +82,8 @@ const (
 	MessageRedeemLimitHit                Key = "message_redeem_limit_hit"
 	MessageInviteLinkFailed              Key = "message_invite_link_failed"
 	MessagePaymentTryLater               Key = "message_payment_try_later"
+	MessagePaymentNotActivated           Key = "message_payment_not_activated"
+	MessageAdminPaymentNotActivated      Key = "message_admin_payment_not_activated"
 	MessageStatusOverview                Key = "message_status_overview"
 	MessageRevenueOverview               Key = "message_revenue_overview"
 	MessagePurchasesOverview             Key = "message_purchases_overview"
@@ -584,6 +586,20 @@ var messages = map[Key]map[Lang]string{
 		EN: "✅ Payment confirmed successfully.\n\nCould not create the invite link automatically right now. Please contact us directly and we will send you the private channel link.\n\n📅 Subscription valid until:\n%s",
 		ES: "✅ Pago confirmado.\n\nNo se pudo crear el enlace. Contáctanos y te lo enviaremos.\n\n📅 Válida hasta:\n%s",
 		FR: "✅ Paiement confirmé.\n\nImpossible de créer le lien. Contactez-nous et nous vous l'enverrons.\n\n📅 Valide jusqu'au :\n%s",
+	},
+	MessagePaymentNotActivated: {
+		AR: "تم استلام دفعتك، لكن تعذر تفعيل اشتراكك حالياً. لا تدفع مرة أخرى. تم إبلاغ المشرف.",
+		DE: "Deine Zahlung ist eingegangen, aber dein Abo konnte noch nicht aktiviert werden. Bitte zahle nicht noch einmal. Der Administrator wurde informiert.",
+		EN: "Your payment was received, but your subscription could not be activated yet. Please do not pay again. The administrator has been informed.",
+		ES: "Recibimos tu pago, pero aún no se pudo activar tu suscripción. No vuelvas a pagar. Se ha avisado al administrador.",
+		FR: "Votre paiement a été reçu, mais votre abonnement n'a pas encore pu être activé. Ne payez pas une seconde fois. L'administrateur a été informé.",
+	},
+	MessageAdminPaymentNotActivated: {
+		AR: "⚠️ تم استلام دفعة لكن لم يتم تفعيل الاشتراك.\n\nمعرّف المستخدم: %d\nالخطة: %s\nالمبلغ: %s %s\nالمرجع: %s\n\nتحقق من الدفعة، وإذا بقي العميل بلا وصول فأرسل له رابط دعوة يدوياً من قائمة المشرف.",
+		DE: "⚠️ Zahlung eingegangen, aber das Abo wurde nicht aktiviert.\n\nNutzer-ID: %d\nPlan: %s\nBetrag: %s %s\nReferenz: %s\n\nPrüfe die Zahlung. Hat der Kunde weiterhin keinen Zugang, sende ihm einen manuellen Einladungslink aus dem Admin-Menü.",
+		EN: "⚠️ Payment received, but the subscription was not activated.\n\nUser ID: %d\nPlan: %s\nAmount: %s %s\nReference: %s\n\nCheck the payment. If the customer still has no access, send them a manual invite link from the admin menu.",
+		ES: "⚠️ Pago recibido, pero la suscripción no se activó.\n\nID de usuario: %d\nPlan: %s\nImporte: %s %s\nReferencia: %s\n\nComprueba el pago. Si el cliente sigue sin acceso, envíale un enlace de invitación manual desde el menú de administración.",
+		FR: "⚠️ Paiement reçu, mais l'abonnement n'a pas été activé.\n\nID utilisateur : %d\nAbonnement : %s\nMontant : %s %s\nRéférence : %s\n\nVérifiez le paiement. Si le client n'a toujours pas accès, envoyez-lui un lien d'invitation manuel depuis le menu d'administration.",
 	},
 	MessagePaymentTryLater: {
 		AR: "حدث خطأ في الدفع. حاول لاحقاً.",

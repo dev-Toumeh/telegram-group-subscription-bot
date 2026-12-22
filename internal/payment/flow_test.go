@@ -68,7 +68,7 @@ func TestExternalPaymentRevokesOldInviteAndStoresUserBoundInvite(t *testing.T) {
 	links := &trackingLinkService{link: newLink}
 	flow := NewFlowService(database, mockBinance{}, links, subscription.NewCatalog("25", "40", "50"))
 
-	outcome, err := flow.ConfirmExternalPayment(ctx, 2001, "1m", "payment-reference", "XTR", "2000", nil)
+	outcome, err := flow.ConfirmExternalPayment(ctx, 2001, "1m", "payment-reference", "XTR", "2000", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestExternalPaymentKeepsRemainingSubscriptionTime(t *testing.T) {
 	}
 	plans := subscription.NewCatalogWithAllPayments("10", "20", "30", "", "", "", "", "", "", "", "", "")
 	flow := NewFlowService(database, mockBinance{}, &trackingLinkService{link: "https://t.me/+renewed"}, plans)
-	outcome, err := flow.ConfirmExternalPayment(ctx, 2001, "1m", "renewal", "USDT", "10", nil)
+	outcome, err := flow.ConfirmExternalPayment(ctx, 2001, "1m", "renewal", "USDT", "10", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

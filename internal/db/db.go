@@ -61,21 +61,24 @@ type PaymentCodeCache struct {
 	ErrorText string
 }
 
-type TONOrder struct {
+// Methods of a CryptoOrder.
+const (
+	MethodTON  = "TON"
+	MethodUSDT = "USDT"
+)
+
+// CryptoOrder is a TON or USDT payment request identified by its payment comment.
+type CryptoOrder struct {
+	Comment   string
+	Method    string
 	UserID    int64
 	PlanSlug  string
-	AmountTON string
-	Comment   string
+	Amount    string
 	Status    string
 	TxHash    string
 	CreatedAt string
 	UpdatedAt string
 	PaidAt    string
-}
-
-type USDTOrder struct {
-	UserID                                                                      int64
-	PlanSlug, AmountUSDT, Comment, Status, TxHash, CreatedAt, UpdatedAt, PaidAt string
 }
 
 type StarsOrder struct {
@@ -257,6 +260,26 @@ func (db *DB) migrate() error {
 			updated_at TEXT NOT NULL,
 			paid_at TEXT NOT NULL DEFAULT ''
 		);`,
+		`CREATE TABLE IF NOT EXISTS crypto_orders (
+			comment TEXT PRIMARY KEY,
+			method TEXT NOT NULL,
+			telegram_user_id INTEGER NOT NULL,
+			plan_slug TEXT NOT NULL,
+			amount TEXT NOT NULL,
+			status TEXT NOT NULL,
+			tx_hash TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL,
+			updated_at TEXT NOT NULL,
+			paid_at TEXT NOT NULL DEFAULT ''
+		);`,
+		`CREATE INDEX IF NOT EXISTS crypto_orders_by_user ON crypto_orders (telegram_user_id, method, status);`,
+		// ton_orders and usdt_orders are only read here, to import orders saved by
+		// older releases. Those releases kept the date of a user's first order in
+		// created_at, so updated_at is the real order date.
+		`INSERT OR IGNORE INTO crypto_orders (comment, method, telegram_user_id, plan_slug, amount, status, tx_hash, created_at, updated_at, paid_at)
+			SELECT comment, 'TON', telegram_user_id, plan_slug, amount_ton, status, tx_hash, updated_at, updated_at, paid_at FROM ton_orders;`,
+		`INSERT OR IGNORE INTO crypto_orders (comment, method, telegram_user_id, plan_slug, amount, status, tx_hash, created_at, updated_at, paid_at)
+			SELECT comment, 'USDT', telegram_user_id, plan_slug, amount_usdt, status, tx_hash, updated_at, updated_at, paid_at FROM usdt_orders;`,
 		`CREATE TABLE IF NOT EXISTS stars_orders (
 			payload TEXT PRIMARY KEY,
 			telegram_user_id INTEGER NOT NULL,
@@ -358,41 +381,20 @@ func (db *DB) ClearPaymentAttempt(ctx context.Context, userID int64) error {
 	return err
 }
 
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
 func (db *DB) CreatePayment(ctx context.Context, payment PaymentRecord) error {
-	_, err := db.sql.ExecContext(ctx, `
+	return insertPayment(ctx, db.sql, payment)
+}
+
+func insertPayment(ctx context.Context, target execer, payment PaymentRecord) error {
+	_, err := target.ExecContext(ctx, `
 		INSERT INTO payments (telegram_user_id, plan_slug, reference_no, token, amount, status, paid_at)
 		VALUES (?, ?, ?, ?, ?, 'paid', ?)
 	`, payment.UserID, payment.PlanSlug, payment.ReferenceNo, payment.Token, payment.Amount, time.Now().UTC().Format(time.RFC3339))
 	return err
-}
-
-func (db *DB) SaveTONOrder(ctx context.Context, order TONOrder) error {
-	now := time.Now().UTC().Format(time.RFC3339)
-	_, err := db.sql.ExecContext(ctx, `
-		INSERT INTO ton_orders (
-			telegram_user_id, plan_slug, amount_ton, comment, status, tx_hash, created_at, updated_at, paid_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(telegram_user_id) DO UPDATE SET
-			plan_slug=excluded.plan_slug,
-			amount_ton=excluded.amount_ton,
-			comment=excluded.comment,
-			status=excluded.status,
-			tx_hash=excluded.tx_hash,
-			created_at=excluded.created_at,
-			updated_at=excluded.updated_at,
-			paid_at=excluded.paid_at
-	`, order.UserID, order.PlanSlug, order.AmountTON, order.Comment, order.Status, order.TxHash, now, now, order.PaidAt)
-	return err
-}
-
-func (db *DB) TONOrder(ctx context.Context, userID int64) (TONOrder, error) {
-	var order TONOrder
-	err := db.sql.QueryRowContext(ctx, `
-		SELECT telegram_user_id, plan_slug, amount_ton, comment, status, tx_hash, created_at, updated_at, paid_at
-		FROM ton_orders
-		WHERE telegram_user_id=?
-	`, userID).Scan(&order.UserID, &order.PlanSlug, &order.AmountTON, &order.Comment, &order.Status, &order.TxHash, &order.CreatedAt, &order.UpdatedAt, &order.PaidAt)
-	return order, err
 }
 
 // ErrOrderNotPayable means the order was already paid, replaced or rejected.
@@ -414,30 +416,126 @@ func requireOrderClaimed(result sql.Result, err error) error {
 	return nil
 }
 
-func (db *DB) MarkTONOrderPaid(ctx context.Context, userID int64, comment, txHash string) error {
-	now := time.Now().UTC().Format(time.RFC3339)
-	return requireOrderClaimed(db.sql.ExecContext(ctx, `
-		UPDATE ton_orders
-		SET status='paid', tx_hash=?, paid_at=?, updated_at=?
-		WHERE telegram_user_id=? AND comment=? AND status='pending'
-	`, txHash, now, now, userID, comment))
+// OpenCryptoOrder returns the user's pending order for the same method, plan and
+// amount if it was created after reuseSince, so that reopening the payment page
+// keeps its comment. Otherwise it saves the given order. Older pending orders
+// stay payable.
+func (db *DB) OpenCryptoOrder(ctx context.Context, order CryptoOrder, reuseSince time.Time) (CryptoOrder, error) {
+	tx, err := db.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return CryptoOrder{}, err
+	}
+	defer tx.Rollback()
+
+	existing, err := scanCryptoOrder(tx.QueryRowContext(ctx, `
+		SELECT `+cryptoOrderColumns+`
+		FROM crypto_orders
+		WHERE telegram_user_id=? AND method=? AND plan_slug=? AND amount=? AND status='pending' AND created_at > ?
+		ORDER BY created_at DESC, rowid DESC
+		LIMIT 1
+	`, order.UserID, order.Method, order.PlanSlug, order.Amount, reuseSince.UTC().Format(time.RFC3339)))
+	if err == nil {
+		return existing, nil
+	}
+	if err != sql.ErrNoRows {
+		return CryptoOrder{}, err
+	}
+
+	order.Status = "pending"
+	order.CreatedAt = time.Now().UTC().Format(time.RFC3339)
+	order.UpdatedAt = order.CreatedAt
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO crypto_orders (comment, method, telegram_user_id, plan_slug, amount, status, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	`, order.Comment, order.Method, order.UserID, order.PlanSlug, order.Amount, order.Status, order.CreatedAt, order.UpdatedAt); err != nil {
+		return CryptoOrder{}, err
+	}
+	return order, tx.Commit()
 }
 
-func (db *DB) SaveUSDTOrder(ctx context.Context, order USDTOrder) error {
-	now := time.Now().UTC().Format(time.RFC3339)
-	_, err := db.sql.ExecContext(ctx, `INSERT INTO usdt_orders (telegram_user_id, plan_slug, amount_usdt, comment, status, tx_hash, created_at, updated_at, paid_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(telegram_user_id) DO UPDATE SET plan_slug=excluded.plan_slug, amount_usdt=excluded.amount_usdt, comment=excluded.comment, status=excluded.status, tx_hash=excluded.tx_hash, created_at=excluded.created_at, updated_at=excluded.updated_at, paid_at=excluded.paid_at`, order.UserID, order.PlanSlug, order.AmountUSDT, order.Comment, order.Status, order.TxHash, now, now, order.PaidAt)
-	return err
+// PendingCryptoOrders lists the user's unpaid orders created after since, newest first.
+func (db *DB) PendingCryptoOrders(ctx context.Context, userID int64, method string, since time.Time) ([]CryptoOrder, error) {
+	rows, err := db.sql.QueryContext(ctx, `
+		SELECT `+cryptoOrderColumns+`
+		FROM crypto_orders
+		WHERE telegram_user_id=? AND method=? AND status='pending' AND created_at > ?
+		ORDER BY created_at DESC, rowid DESC
+	`, userID, method, since.UTC().Format(time.RFC3339))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var orders []CryptoOrder
+	for rows.Next() {
+		order, err := scanCryptoOrder(rows)
+		if err != nil {
+			return nil, err
+		}
+		orders = append(orders, order)
+	}
+	return orders, rows.Err()
 }
 
-func (db *DB) USDTOrder(ctx context.Context, userID int64) (USDTOrder, error) {
-	var order USDTOrder
-	err := db.sql.QueryRowContext(ctx, `SELECT telegram_user_id, plan_slug, amount_usdt, comment, status, tx_hash, created_at, updated_at, paid_at FROM usdt_orders WHERE telegram_user_id=?`, userID).Scan(&order.UserID, &order.PlanSlug, &order.AmountUSDT, &order.Comment, &order.Status, &order.TxHash, &order.CreatedAt, &order.UpdatedAt, &order.PaidAt)
+const cryptoOrderColumns = `comment, method, telegram_user_id, plan_slug, amount, status, tx_hash, created_at, updated_at, paid_at`
+
+func scanCryptoOrder(row interface{ Scan(...any) error }) (CryptoOrder, error) {
+	var order CryptoOrder
+	err := row.Scan(&order.Comment, &order.Method, &order.UserID, &order.PlanSlug, &order.Amount, &order.Status, &order.TxHash, &order.CreatedAt, &order.UpdatedAt, &order.PaidAt)
 	return order, err
 }
 
-func (db *DB) MarkUSDTOrderPaid(ctx context.Context, userID int64, comment, txHash string) error {
-	now := time.Now().UTC().Format(time.RFC3339)
-	return requireOrderClaimed(db.sql.ExecContext(ctx, `UPDATE usdt_orders SET status='paid', tx_hash=?, paid_at=?, updated_at=? WHERE telegram_user_id=? AND comment=? AND status='pending'`, txHash, now, now, userID, comment))
+// OrderClaim marks the order behind a payment as paid. It fails with
+// ErrOrderNotPayable if that already happened.
+type OrderClaim func(ctx context.Context, tx *sql.Tx) error
+
+func ClaimCryptoOrder(comment, txHash string) OrderClaim {
+	return func(ctx context.Context, tx *sql.Tx) error {
+		now := time.Now().UTC().Format(time.RFC3339)
+		return requireOrderClaimed(tx.ExecContext(ctx, `
+			UPDATE crypto_orders
+			SET status='paid', tx_hash=?, paid_at=?, updated_at=?
+			WHERE comment=? AND status='pending'
+		`, txHash, now, now, comment))
+	}
+}
+
+// ClaimStarsOrder accepts any unpaid order: once Telegram reports a successful
+// payment, the user was charged whatever state was recorded before.
+func ClaimStarsOrder(payload, chargeID string) OrderClaim {
+	return func(ctx context.Context, tx *sql.Tx) error {
+		now := time.Now().UTC().Format(time.RFC3339)
+		return requireOrderClaimed(tx.ExecContext(ctx, `
+			UPDATE stars_orders
+			SET status='paid', telegram_payment_charge_id=?, failure_reason='', paid_at=?, updated_at=?
+			WHERE payload=? AND status<>'paid'
+		`, chargeID, now, now, payload))
+	}
+}
+
+// FulfillPayment claims the order, records the payment and extends the
+// subscription in one transaction, so a failure leaves the order unpaid and the
+// payment can be confirmed again. claim is nil for payments without an order.
+func (db *DB) FulfillPayment(ctx context.Context, payment PaymentRecord, months int, claim OrderClaim, now time.Time) (time.Time, error) {
+	tx, err := db.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return time.Time{}, err
+	}
+	defer tx.Rollback()
+
+	if claim != nil {
+		if err := claim(ctx, tx); err != nil {
+			return time.Time{}, err
+		}
+	}
+	if err := insertPayment(ctx, tx, payment); err != nil {
+		return time.Time{}, err
+	}
+	expiresAt, err := extendSubscription(ctx, tx, payment.UserID, payment.PlanSlug, months, now)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return expiresAt, tx.Commit()
 }
 
 func (db *DB) SaveStarsOrder(ctx context.Context, order StarsOrder) error {
@@ -492,15 +590,6 @@ func (db *DB) MarkStarsOrderPreCheckoutRejected(ctx context.Context, payload, re
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err := db.sql.ExecContext(ctx, `UPDATE stars_orders SET status='precheckout_rejected', failure_reason=?, updated_at=? WHERE payload=? AND status IN ('pending', 'invoice_sent', 'precheckout_approved')`, reason, now, payload)
 	return err
-}
-
-func (db *DB) MarkStarsOrderPaid(ctx context.Context, payload, chargeID string) error {
-	now := time.Now().UTC().Format(time.RFC3339)
-	return requireOrderClaimed(db.sql.ExecContext(ctx, `
-		UPDATE stars_orders
-		SET status='paid', telegram_payment_charge_id=?, failure_reason='', paid_at=?, updated_at=?
-		WHERE payload=? AND status IN ('pending', 'invoice_sent', 'precheckout_approved')
-	`, chargeID, now, now, payload))
 }
 
 func (db *DB) SavePaymentCodeCache(ctx context.Context, cached PaymentCodeCache) error {
@@ -584,8 +673,12 @@ func (db *DB) CountRecentRedeemFailures(ctx context.Context, userID int64, since
 }
 
 func (db *DB) UpsertSubscription(ctx context.Context, userID int64, planSlug string, startsAt, expiresAt time.Time) error {
+	return upsertSubscription(ctx, db.sql, userID, planSlug, startsAt, expiresAt)
+}
+
+func upsertSubscription(ctx context.Context, target execer, userID int64, planSlug string, startsAt, expiresAt time.Time) error {
 	now := time.Now().UTC().Format(time.RFC3339)
-	_, err := db.sql.ExecContext(ctx, `
+	_, err := target.ExecContext(ctx, `
 		INSERT INTO subscriptions (telegram_user_id, plan_slug, status, starts_at, expires_at, updated_at)
 		VALUES (?, ?, 'active', ?, ?, ?)
 		ON CONFLICT(telegram_user_id) DO UPDATE SET
@@ -598,20 +691,27 @@ func (db *DB) UpsertSubscription(ctx context.Context, userID int64, planSlug str
 	return err
 }
 
-// ExtendSubscription adds a paid period to the user's subscription and returns
-// the new expiry. Remaining time on an active subscription is kept: the new
-// period begins when the current one ends. Otherwise it begins now.
+// ExtendSubscription adds a period to the user's subscription and returns the
+// new expiry. Remaining time on an active subscription is kept: the new period
+// begins when the current one ends. Otherwise it begins now.
 func (db *DB) ExtendSubscription(ctx context.Context, userID int64, planSlug string, months int, now time.Time) (time.Time, error) {
-	now = now.UTC()
 	tx, err := db.sql.BeginTx(ctx, nil)
 	if err != nil {
 		return time.Time{}, err
 	}
 	defer tx.Rollback()
+	expiresAt, err := extendSubscription(ctx, tx, userID, planSlug, months, now)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return expiresAt, tx.Commit()
+}
 
+func extendSubscription(ctx context.Context, tx *sql.Tx, userID int64, planSlug string, months int, now time.Time) (time.Time, error) {
+	now = now.UTC()
 	startsAt, periodStart := now, now
 	var currentStart, currentExpiry string
-	err = tx.QueryRowContext(ctx, `
+	err := tx.QueryRowContext(ctx, `
 		SELECT starts_at, expires_at
 		FROM subscriptions
 		WHERE telegram_user_id=? AND status='active' AND expires_at > ?
@@ -629,22 +729,7 @@ func (db *DB) ExtendSubscription(ctx context.Context, userID int64, planSlug str
 	}
 
 	expiresAt := periodStart.AddDate(0, months, 0)
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO subscriptions (telegram_user_id, plan_slug, status, starts_at, expires_at, updated_at)
-		VALUES (?, ?, 'active', ?, ?, ?)
-		ON CONFLICT(telegram_user_id) DO UPDATE SET
-			plan_slug=excluded.plan_slug,
-			status='active',
-			starts_at=excluded.starts_at,
-			expires_at=excluded.expires_at,
-			updated_at=excluded.updated_at
-	`, userID, planSlug, startsAt.UTC().Format(time.RFC3339), expiresAt.UTC().Format(time.RFC3339), now.Format(time.RFC3339)); err != nil {
-		return time.Time{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return time.Time{}, err
-	}
-	return expiresAt, nil
+	return expiresAt, upsertSubscription(ctx, tx, userID, planSlug, startsAt, expiresAt)
 }
 
 func (db *DB) ActiveSubscription(ctx context.Context, userID int64, now time.Time) (Subscription, bool, error) {

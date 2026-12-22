@@ -6,7 +6,7 @@ Telegram bot for managing paid group subscriptions, payment verification, invite
 
 ### Software
 
-- Go 1.22.1 or newer
+- Go 1.27.5 or newer (Go 1.21+ downloads it automatically)
 ```bash
 go version
 ```

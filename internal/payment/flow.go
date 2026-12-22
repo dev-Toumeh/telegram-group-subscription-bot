@@ -23,6 +23,8 @@ var (
 	ErrInvalidLimitHit  = errors.New("invalid input limit hit")
 	ErrRedeemLimitHit   = errors.New("redeem limit hit")
 	ErrInviteLink       = errors.New("invite link error")
+	// ErrPaymentNotSaved means the money arrived but the subscription could not be saved.
+	ErrPaymentNotSaved = errors.New("payment received but not saved")
 )
 
 const (
@@ -34,6 +36,9 @@ const (
 	redeemFailureLimit        = 2
 	redeemFailureWindow       = 24 * time.Hour
 )
+
+// saveRetryDelays are the pauses before each attempt to save a received payment.
+var saveRetryDelays = []time.Duration{0, 500 * time.Millisecond, 2 * time.Second}
 
 type verifierRedeemer interface {
 	Verify(ctx context.Context, referenceNo string) (VerifyResult, error)
@@ -54,6 +59,8 @@ type FlowService struct {
 }
 
 type RedeemOutcome struct {
+	PlanSlug       string
+	Reference      string
 	InviteLink     string
 	ExpiresAt      time.Time
 	Token          string
@@ -341,21 +348,18 @@ func (s *FlowService) HandleCode(ctx context.Context, userID int64, code string,
 	if strings.TrimSpace(paymentReference) == "" {
 		paymentReference = attempt.ReferenceNo
 	}
-	if err := s.db.CreatePayment(ctx, db.PaymentRecord{
+	outcome.PlanSlug = attempt.PlanSlug
+	outcome.Reference = paymentReference
+	_ = s.cacheRedeemResult(ctx, normalizedCode, "redeemed", result, "")
+	expiresAt, err := s.savePayment(ctx, db.PaymentRecord{
 		UserID:      userID,
 		PlanSlug:    attempt.PlanSlug,
 		ReferenceNo: paymentReference,
 		Token:       result.Token,
 		Amount:      result.Amount,
-	}); err != nil {
-		applogging.Eventf("[PAYMENT] redeem save_payment_error user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
-		return RedeemOutcome{}, err
-	}
-	_ = s.cacheRedeemResult(ctx, normalizedCode, "redeemed", result, "")
-	expiresAt, err := s.db.ExtendSubscription(ctx, userID, attempt.PlanSlug, plan.Months, time.Now())
+	}, plan.Months, nil)
 	if err != nil {
-		applogging.Eventf("[PAYMENT] redeem save_subscription_error user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
-		return RedeemOutcome{}, err
+		return outcome, err
 	}
 	link, err := s.createSubscriberInvite(ctx, userID, attempt.PlanSlug, expiresAt, bot)
 	if err != nil {
@@ -374,30 +378,46 @@ func (s *FlowService) HandleCode(ctx context.Context, userID int64, code string,
 	return outcome, nil
 }
 
-func (s *FlowService) ConfirmExternalPayment(ctx context.Context, userID int64, planSlug, reference, token, amount string, bot *tgbot.Bot) (RedeemOutcome, error) {
+// savePayment stores a payment that was already received, retrying because the
+// money cannot be collected again. It continues even if the bot is stopping.
+func (s *FlowService) savePayment(ctx context.Context, record db.PaymentRecord, months int, claim db.OrderClaim) (time.Time, error) {
+	ctx = context.WithoutCancel(ctx)
+	var lastErr error
+	for attempt, delay := range saveRetryDelays {
+		time.Sleep(delay)
+		expiresAt, err := s.db.FulfillPayment(ctx, record, months, claim, time.Now())
+		if err == nil || errors.Is(err, db.ErrOrderNotPayable) {
+			return expiresAt, err
+		}
+		lastErr = err
+		applogging.Eventf("[PAYMENT] save_error user=%d plan=%s token=%s amount=%s reference=%s attempt=%d error=%v", record.UserID, record.PlanSlug, record.Token, record.Amount, record.ReferenceNo, attempt+1, err)
+	}
+	return time.Time{}, fmt.Errorf("%w: %w", ErrPaymentNotSaved, lastErr)
+}
+
+// ConfirmExternalPayment activates the plan for a received payment. claim marks
+// the matching order as paid; if it already was, db.ErrOrderNotPayable is returned.
+func (s *FlowService) ConfirmExternalPayment(ctx context.Context, userID int64, planSlug, reference, token, amount string, claim db.OrderClaim, bot *tgbot.Bot) (RedeemOutcome, error) {
 	plan, ok := s.plans.Get(planSlug)
 	if !ok {
 		return RedeemOutcome{}, fmt.Errorf("unknown plan")
 	}
 	outcome := RedeemOutcome{
+		PlanSlug:       planSlug,
+		Reference:      reference,
 		Token:          token,
 		Amount:         amount,
 		RequiredAmount: amount,
 	}
-	if err := s.db.CreatePayment(ctx, db.PaymentRecord{
+	expiresAt, err := s.savePayment(ctx, db.PaymentRecord{
 		UserID:      userID,
 		PlanSlug:    planSlug,
 		ReferenceNo: reference,
 		Token:       token,
 		Amount:      amount,
-	}); err != nil {
-		applogging.Eventf("[PAYMENT] external save_payment_error user=%d plan=%s token=%s amount=%s reference=%s error=%v", userID, planSlug, token, amount, reference, err)
-		return RedeemOutcome{}, err
-	}
-	expiresAt, err := s.db.ExtendSubscription(ctx, userID, planSlug, plan.Months, time.Now())
+	}, plan.Months, claim)
 	if err != nil {
-		applogging.Eventf("[PAYMENT] external save_subscription_error user=%d plan=%s token=%s amount=%s reference=%s error=%v", userID, planSlug, token, amount, reference, err)
-		return RedeemOutcome{}, err
+		return outcome, err
 	}
 	outcome.ExpiresAt = expiresAt
 	link, err := s.createSubscriberInvite(ctx, userID, planSlug, expiresAt, bot)
