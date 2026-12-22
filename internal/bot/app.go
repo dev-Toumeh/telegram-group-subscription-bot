@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -123,7 +124,7 @@ func NewApp(ctx context.Context) (*App, error) {
 		analytics:           analytics.NewService(database),
 		payment:             payment.NewLinkService(cfg.PrivateChannelID),
 		ton:                 payment.NewTONClient(cfg.TONAPIBaseURL, cfg.TONAPIKey),
-		paymentVideos:       paymentvideo.New(""),
+		paymentVideos:       paymentvideo.New(os.Getenv("PAYMENT_VIDEOS_DIR")),
 		paymentVideoFileIDs: paymentvideo.NewFileIDCache(),
 	}
 	if strings.TrimSpace(cfg.GoogleCloudProject) != "" {
@@ -207,7 +208,7 @@ func NewDemoRuntime(ctx context.Context, options DemoRuntimeOptions) (*App, erro
 	binance := payment.NewBinanceClient("", "", false)
 	resolver := options.PaymentVideoResolver
 	if resolver == nil {
-		resolver = paymentvideo.New("")
+		resolver = paymentvideo.New(os.Getenv("PAYMENT_VIDEOS_DIR"))
 	}
 	fileIDs := options.PaymentVideoCache
 	if fileIDs == nil {
@@ -515,11 +516,14 @@ func parseBool(raw string) bool {
 }
 
 func configureLogging(debugEnabled bool) {
-	if err := os.MkdirAll("data", 0755); err != nil {
+	logDir := defaultString(os.Getenv("LOG_DIR"), "./data")
+	importantPath := filepath.Join(logDir, "bot.log")
+	debugPath := filepath.Join(logDir, "debug.log")
+	if err := os.MkdirAll(logDir, 0755); err != nil {
 		log.Printf("[APP] log directory error=%v", err)
 		return
 	}
-	importantLog, err := os.OpenFile("data/bot.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+	importantLog, err := os.OpenFile(importantPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
 	if err != nil {
 		log.Printf("[APP] important log file error=%v", err)
 		return
@@ -530,7 +534,7 @@ func configureLogging(debugEnabled bool) {
 		&importantLogWriter{out: importantLog},
 	}
 	if debugEnabled {
-		debugLog, err := os.OpenFile("data/debug.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+		debugLog, err := os.OpenFile(debugPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
 		if err != nil {
 			log.Printf("[APP] debug log file error=%v", err)
 		} else {
@@ -539,9 +543,9 @@ func configureLogging(debugEnabled bool) {
 	}
 	log.SetOutput(io.MultiWriter(outputs...))
 	log.SetFlags(log.LstdFlags | log.Lmicroseconds)
-	log.Printf("[APP] important file logging enabled path=data/bot.log")
+	log.Printf("[APP] important file logging enabled path=%s", importantPath)
 	if debugEnabled {
-		log.Printf("[APP] debug file logging enabled path=data/debug.log")
+		log.Printf("[APP] debug file logging enabled path=%s", debugPath)
 	}
 }
 

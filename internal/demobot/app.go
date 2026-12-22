@@ -72,7 +72,7 @@ func NewApp(ctx context.Context) (*App, error) {
 		return nil, err
 	}
 
-	app := &App{cfg: cfg, sessions: &manager{cfg: cfg, sessions: map[int64]*session{}, paymentVideos: paymentvideo.New(""), paymentVideoFileIDs: paymentvideo.NewFileIDCache()}}
+	app := &App{cfg: cfg, sessions: &manager{cfg: cfg, sessions: map[int64]*session{}, paymentVideos: paymentvideo.New(os.Getenv("PAYMENT_VIDEOS_DIR")), paymentVideoFileIDs: paymentvideo.NewFileIDCache()}}
 	opts := []tgbot.Option{
 		tgbot.WithAllowedUpdates(tgbot.AllowedUpdates{"message", "callback_query", "pre_checkout_query", "chat_join_request"}),
 		tgbot.WithErrorsHandler(func(err error) {

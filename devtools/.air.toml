@@ -2,7 +2,7 @@ root = "."
 tmp_dir = "tmp"
 
 [build]
-cmd = "env GOCACHE=/tmp/group-subscription-demo-go-cache /usr/local/go/bin/go build -buildvcs=false -o ./tmp/group-subscription-bot-demo ./cmd/demo"
+cmd = "go build -buildvcs=false -o ./tmp/group-subscription-bot-demo ./cmd/demo"
 bin = "./tmp/group-subscription-bot-demo"
 full_bin = "./tmp/group-subscription-bot-demo"
 include_ext = ["go"]
