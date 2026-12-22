@@ -109,18 +109,23 @@ the process environment, never `.env`. Its owner can edit the content of new
 sessions with `/superadmin`.
 
 ## Development
-Development uses the root `.env` and the Air configuration under `devtools`:
+Development uses the settings files in the repository root and the Air
+configurations under `devtools`:
 
 ```text
 sources/main/
-├── .env
+├── .env                  # Real bot settings
+├── .env.demo             # Demo bot settings
 ├── env.example
+├── env.demo.example
 └── devtools/
-    ├── .air.toml
+    ├── .air.toml         # Real bot
+    ├── .air.demo.toml    # Demo bot
     └── tmp/
 ```
 
 Add the development configuration to the root `.env`, then start Air from
+the repository root:
 
 ```bash
 air -c ./devtools/.air.toml
@@ -191,13 +196,13 @@ go test ./...
 Compile the production executable:
 
 ```bash
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o app ./cmd/bot
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o group-subscription-bot ./cmd/bot
 ```
 
 This creates the executable:
 
 ```text
-app
+group-subscription-bot
 ```
 
 ### Production directory
@@ -206,7 +211,7 @@ the directory /data and the database.db will be created if they don't exist
 
 ```text
 group-subscription-bot/
-├── app
+├── group-subscription-bot
 ├── .env
 ├── data/
 │   └── database.db
@@ -265,4 +270,22 @@ Restart the service after installing a newly compiled executable:
 
 ```bash
 sudo systemctl restart group-subscription-bot.service
+```
+
+### Run the demo with systemd
+
+Install the demo in its own directory, with its own bot token and channel. Use
+the same service file under the name `group-subscription-bot-demo.service`, with
+these lines changed:
+
+```ini
+Description=Group Subscription Telegram Bot Demo
+EnvironmentFile=<APP_DIR>/.env.demo
+ExecStart=<APP_DIR>/group-subscription-bot-demo
+```
+
+To compile the demo manually:
+
+```bash
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o group-subscription-bot-demo ./cmd/demo
 ```
