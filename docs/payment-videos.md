@@ -1,8 +1,9 @@
 # Payment tutorial videos
 
 Gift Card and USDT tutorials are optional shared assets. Both production bots
-and both demos read them through `<bot-root>/dependencies/payment-videos`,
-which links to `telegram-bot-suite/dependencies/payment-videos`.
+and both demos read them from the directory set in `PAYMENT_VIDEOS_DIR` in
+`.env`. When it is empty, the bot searches the parent directories of its
+executable and working directory for `dependencies/payment-videos`.
 
 Use these filenames:
 

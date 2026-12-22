@@ -114,7 +114,7 @@ func NewApp(ctx context.Context) (*App, error) {
 		db:            database,
 		analytics:     analytics.NewService(database),
 		payment:       payment.NewLinkService(cfg.PrivateChannelID),
-		paymentVideos: paymentvideo.New(""),
+		paymentVideos: paymentvideo.New(os.Getenv("PAYMENT_VIDEOS_DIR")),
 	}
 	if strings.TrimSpace(cfg.GoogleCloudProject) != "" {
 		translator, translationErr := descriptiontranslation.NewGoogleService(ctx, cfg.GoogleCloudProject)

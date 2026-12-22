@@ -16,7 +16,7 @@ import (
 
 func (a *App) replaceWithPaymentVideo(ctx context.Context, chatID int64, messageID int, method paymentvideo.Method, lang, caption string, markup models.ReplyMarkup, parseMode models.ParseMode) bool {
 	if a.paymentVideos == nil {
-		a.paymentVideos = paymentvideo.New("")
+		a.paymentVideos = paymentvideo.New(os.Getenv("PAYMENT_VIDEOS_DIR"))
 	}
 	asset, err := a.paymentVideos.Resolve(method, lang)
 	if err != nil {
