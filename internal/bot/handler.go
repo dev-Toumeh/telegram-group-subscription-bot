@@ -77,6 +77,9 @@ func (a *App) handleMessage(ctx context.Context, b *tgbot.Bot, update *models.Up
 	}
 
 	if attempt, err := a.flow.Attempt(ctx, user.ID); err == nil {
+		if a.handleDemoGiftCardInput(ctx, update.Message.Chat.ID, user.ID, lang, update.Message.Text, attempt) {
+			return
+		}
 		switch attempt.Status {
 		case "awaiting_reference":
 			lang := a.langFor(ctx, user)
@@ -664,10 +667,10 @@ func (a *App) handleMenuCallback(ctx context.Context, b *tgbot.Bot, update *mode
 func (a *App) sendPromo(ctx context.Context, chatID int64, userID int64, lang string) {
 	description := text.WithMenuDivider(a.landingPageDescription(ctx, lang))
 	markup := planKeyboard(lang, a.hasActiveSubscription(ctx, userID))
-	if a.cfg.PromoVideoFileID != "" {
+	if a.promoVideo(lang) != "" {
 		_, err := a.bot.SendVideo(ctx, &tgbot.SendVideoParams{
 			ChatID:      chatID,
-			Video:       &models.InputFileString{Data: a.cfg.PromoVideoFileID},
+			Video:       &models.InputFileString{Data: a.promoVideo(lang)},
 			Caption:     description,
 			ReplyMarkup: markup,
 		})
@@ -681,12 +684,12 @@ func (a *App) sendPromo(ctx context.Context, chatID int64, userID int64, lang st
 func (a *App) replaceWithPromo(ctx context.Context, chatID int64, messageID int, userID int64, lang string) {
 	description := text.WithMenuDivider(a.landingPageDescription(ctx, lang))
 	markup := planKeyboard(lang, a.hasActiveSubscription(ctx, userID))
-	if a.cfg.PromoVideoFileID != "" {
+	if a.promoVideo(lang) != "" {
 		_, err := a.bot.EditMessageMedia(ctx, &tgbot.EditMessageMediaParams{
 			ChatID:    chatID,
 			MessageID: messageID,
 			Media: &models.InputMediaVideo{
-				Media:   a.cfg.PromoVideoFileID,
+				Media:   a.promoVideo(lang),
 				Caption: description,
 			},
 			ReplyMarkup: markup,
@@ -706,7 +709,7 @@ func (a *App) replaceWithPromo(ctx context.Context, chatID int64, messageID int,
 }
 
 func (a *App) replaceSubscriberSurface(ctx context.Context, chatID int64, messageID int, value string, markup models.ReplyMarkup) {
-	if strings.TrimSpace(a.cfg.PromoVideoFileID) != "" {
+	if strings.TrimSpace(a.promoVideo("")) != "" {
 		_, err := a.bot.EditMessageCaption(ctx, &tgbot.EditMessageCaptionParams{
 			ChatID:      chatID,
 			MessageID:   messageID,
@@ -748,7 +751,7 @@ func (a *App) replaceWithPurchase(ctx context.Context, chatID int64, messageID i
 func (a *App) replacePaymentMethod(ctx context.Context, chatID int64, messageID int, lang, planSlug, caption string, admin bool) {
 	cfg := a.paymentConfig(ctx)
 	markup := paymentMethodKeyboardOptions(lang, planSlug, admin, a.giftCardCredentialsConfigured(cfg), a.usdtPaymentEnabled(planSlug, cfg))
-	videoFileID := strings.TrimSpace(a.cfg.PromoVideoFileID)
+	videoFileID := strings.TrimSpace(a.promoVideo(lang))
 	if videoFileID != "" {
 		_, err := a.bot.EditMessageMedia(ctx, &tgbot.EditMessageMediaParams{
 			ChatID:    chatID,
@@ -1011,6 +1014,10 @@ func (a *App) handlePaymentCallback(ctx context.Context, b *tgbot.Bot, update *m
 			a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), nil)
 		} else if attempt.Status == "awaiting_reference" {
 			if a.sendKnownReferenceFailure(ctx, chatID, lang, attempt) {
+				break
+			}
+			if a.cfg.DemoMode {
+				a.sendDemoVerificationHelp(ctx, chatID, lang, codePromptKeyboard(lang))
 				break
 			}
 			a.sendVerificationHelp(ctx, chatID, text.Message(lang, text.MessageSendReferenceFirst), codePromptKeyboard(lang))
@@ -1520,7 +1527,7 @@ func (a *App) giftCardCredentialsConfigured(config ...Config) bool {
 	if len(config) > 0 {
 		cfg = config[0]
 	}
-	return localGiftCardCredentialsConfigured(cfg)
+	return cfg.DemoMode || localGiftCardCredentialsConfigured(cfg)
 }
 
 func (a *App) usdtCredentialsConfigured(config ...Config) bool {
@@ -1528,7 +1535,7 @@ func (a *App) usdtCredentialsConfigured(config ...Config) bool {
 	if len(config) > 0 {
 		cfg = config[0]
 	}
-	return localUSDTCredentialsConfigured(cfg)
+	return cfg.DemoMode || localUSDTCredentialsConfigured(cfg)
 }
 
 func (a *App) botPlatformURL(path string, config ...Config) string {
@@ -1681,6 +1688,9 @@ func (a *App) landingPageDescriptionPromptText(ctx context.Context, lang string)
 
 func (a *App) landingPageDescription(ctx context.Context, lang string) string {
 	fallback := text.Message(lang, text.MessagePromoDescription)
+	if a.cfg.DemoMode {
+		fallback = text.Message(lang, text.MessageDemoLandingPageDescription)
+	}
 	value, err := a.db.LocalizedSetting(ctx, "landing_page_description", lang, fallback)
 	if err != nil || strings.TrimSpace(value) == "" {
 		return fallback

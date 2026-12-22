@@ -60,6 +60,12 @@ type Config struct {
 	BotConfigAPIURL            string
 	BotConfigAPIToken          string
 	DebugLog                   bool
+
+	// DemoMode simulates payments and lets every user act as admin. It is set
+	// only by NewDemoRuntime and must never be read from the environment.
+	DemoMode bool
+	// LocalizedPromoVideos holds the demo's promotional video per language.
+	LocalizedPromoVideos map[string]string
 }
 
 const defaultLanguage = "en"
@@ -74,6 +80,11 @@ type App struct {
 	plans         *subscription.Catalog
 	translator    descriptiontranslation.Service
 	paymentVideos *paymentvideo.Resolver
+
+	// paymentVideoFileIDs replaces the database cache in demo sessions, whose
+	// databases are deleted.
+	paymentVideoFileIDs *paymentvideo.FileIDCache
+	demoInvite          string
 }
 
 func (a *App) paymentConfig(ctx context.Context) Config {
@@ -441,6 +452,9 @@ func resolveUserLanguage(telegramLanguage string) string {
 }
 
 func (a *App) isAdmin(user *models.User) bool {
+	if a.cfg.DemoMode {
+		return user != nil
+	}
 	return user != nil && user.ID == a.cfg.OwnerID
 }
 
@@ -486,6 +500,9 @@ func (a *App) setMediaSetting(ctx context.Context, key, fileID string) error {
 	switch key {
 	case "promotional_video":
 		a.cfg.PromoVideoFileID = fileID
+		if a.cfg.DemoMode {
+			return a.setDemoPromoVideo(ctx, fileID)
+		}
 		return nil
 	default:
 		return nil

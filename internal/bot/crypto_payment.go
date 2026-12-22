@@ -128,5 +128,8 @@ func (a *App) confirmCryptoPayment(ctx context.Context, chatID int64, lang strin
 func (a *App) reportUnsavedPayment(ctx context.Context, chatID, userID int64, lang string, payment paymentflow.RedeemOutcome, markup models.ReplyMarkup) {
 	applogging.Eventf("[PAYMENT] not_activated user=%d plan=%s token=%s amount=%s reference=%s", userID, payment.PlanSlug, payment.Token, payment.Amount, payment.Reference)
 	a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentNotActivated), markup)
+	if a.cfg.OwnerID == 0 {
+		return
+	}
 	a.sendText(ctx, a.cfg.OwnerID, text.Message(a.langForUserID(ctx, a.cfg.OwnerID), text.MessageAdminPaymentNotActivated, userID, emptyDash(payment.PlanSlug), payment.Amount, payment.Token, emptyDash(payment.Reference)), nil)
 }

@@ -28,7 +28,7 @@ func (a *App) replaceWithPaymentVideo(ctx context.Context, chatID int64, message
 	}
 
 	cacheKey := fmt.Sprintf("payment_video_file_id:%s:%s:%s", method, asset.Language, asset.Fingerprint)
-	fileID, cacheErr := a.db.Setting(ctx, cacheKey, "")
+	fileID, cacheErr := a.cachedVideoFileID(ctx, cacheKey)
 	if cacheErr != nil {
 		applogging.Eventf("[PAYMENT_VIDEO] cache_lookup_error method=%s language=%s error=%v", method, asset.Language, cacheErr)
 	}
@@ -58,10 +58,25 @@ func (a *App) replaceWithPaymentVideo(ctx context.Context, chatID int64, message
 		applogging.Eventf("[PAYMENT_VIDEO] cache_response_error method=%s language=%s error=Telegram response did not contain a video file ID", method, asset.Language)
 		return true
 	}
-	if err := a.db.SetSetting(ctx, cacheKey, message.Video.FileID); err != nil {
+	if err := a.cacheVideoFileID(ctx, cacheKey, message.Video.FileID); err != nil {
 		applogging.Eventf("[PAYMENT_VIDEO] cache_save_error method=%s language=%s error=%v", method, asset.Language, err)
 	}
 	return true
+}
+
+func (a *App) cachedVideoFileID(ctx context.Context, key string) (string, error) {
+	if a.paymentVideoFileIDs != nil {
+		return a.paymentVideoFileIDs.Get(key), nil
+	}
+	return a.db.Setting(ctx, key, "")
+}
+
+func (a *App) cacheVideoFileID(ctx context.Context, key, fileID string) error {
+	if a.paymentVideoFileIDs != nil {
+		a.paymentVideoFileIDs.Set(key, fileID)
+		return nil
+	}
+	return a.db.SetSetting(ctx, key, fileID)
 }
 
 func (a *App) replacePaymentTextFallback(ctx context.Context, chatID int64, messageID int, value string, markup models.ReplyMarkup, parseMode models.ParseMode) {

@@ -1,4 +1,5 @@
 .env
+.env.demo
 !devtools/.env.example
 *.log
 data/

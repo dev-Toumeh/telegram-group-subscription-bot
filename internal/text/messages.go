@@ -82,6 +82,10 @@ const (
 	MessageRedeemLimitHit                Key = "message_redeem_limit_hit"
 	MessageInviteLinkFailed              Key = "message_invite_link_failed"
 	MessagePaymentTryLater               Key = "message_payment_try_later"
+	MessageDemoGiftCardInstructions      Key = "message_demo_gift_card_instructions"
+	MessageDemoVerificationAccepted      Key = "message_demo_verification_accepted"
+	MessageDemoLandingPageDescription    Key = "message_demo_landing_page_description"
+	MessageDemoSendReferenceFirst        Key = "message_demo_send_reference_first"
 	MessagePaymentNotActivated           Key = "message_payment_not_activated"
 	MessageAdminPaymentNotActivated      Key = "message_admin_payment_not_activated"
 	MessageStatusOverview                Key = "message_status_overview"
@@ -586,6 +590,34 @@ var messages = map[Key]map[Lang]string{
 		EN: "✅ Payment confirmed successfully.\n\nCould not create the invite link automatically right now. Please contact us directly and we will send you the private channel link.\n\n📅 Subscription valid until:\n%s",
 		ES: "✅ Pago confirmado.\n\nNo se pudo crear el enlace. Contáctanos y te lo enviaremos.\n\n📅 Válida hasta:\n%s",
 		FR: "✅ Paiement confirmé.\n\nImpossible de créer le lien. Contactez-nous et nous vous l'enverrons.\n\n📅 Valide jusqu'au :\n%s",
+	},
+	MessageDemoGiftCardInstructions: {
+		AR: "🧪 جرّب كود التحقق التالي لاختبار المسار:\n<code>%s</code>",
+		DE: "🧪 Probiere den folgenden Verifizierungscode aus:\n<code>%s</code>",
+		EN: "🧪 Try the following verification code to test the flow:\n<code>%s</code>",
+		ES: "🧪 Prueba el siguiente código de verificación:\n<code>%s</code>",
+		FR: "🧪 Essayez le code de vérification suivant :\n<code>%s</code>",
+	},
+	MessageDemoVerificationAccepted: {
+		AR: "✅ تم قبول كود التحقق التجريبي.\n\nالعملة: USDC\nالمبلغ: %s USDC\n\nجرّب كود الهدية التالي لإكمال المسار:\n<code>%s</code>",
+		DE: "✅ Der Demo-Verifizierungscode wurde akzeptiert.\n\nWährung: USDC\nBetrag: %s USDC\n\nProbiere nun diesen Demo-Geschenkcode aus:\n<code>%s</code>",
+		EN: "✅ Demo verification code accepted.\n\nCurrency: USDC\nAmount: %s USDC\n\nTry the following demo Gift Card code to complete the flow:\n<code>%s</code>",
+		ES: "✅ Código de verificación de prueba aceptado.\n\nMoneda: USDC\nImporte: %s USDC\n\nPrueba este código de tarjeta regalo para completar el flujo:\n<code>%s</code>",
+		FR: "✅ Code de vérification de démonstration accepté.\n\nDevise : USDC\nMontant : %s USDC\n\nEssayez ce code de carte cadeau pour terminer le parcours :\n<code>%s</code>",
+	},
+	MessageDemoLandingPageDescription: {
+		AR: "أستبدل هذا النص بالوصف الخاص بالاشتراك الذي تقدمه, يمكنك القيام بذلك عن طريق أرسال /admin ومن ثم تحديث صفحة البداية ⬅️ تحديث وصف صفحة البداية.",
+		DE: "Ersetzen Sie diesen Text durch die Beschreibung Ihres Abonnements. Senden Sie dazu /admin und aktualisieren Sie anschließend die Startseite ⬅️ Startseitenbeschreibung aktualisieren.",
+		EN: "Replace this text with the description of the subscription you are offering. You can do this by sending /admin and then refreshing the homepage ⬅️ Refresh homepage description.",
+		ES: "Reemplaza este texto con la descripción de la suscripción que ofreces. Puedes hacerlo enviando /admin y luego actualizando la página de inicio ⬅️ Actualizar descripción de la página de inicio.",
+		FR: "Remplacez ce texte par la description de l'abonnement que vous proposez. Pour ce faire, saisissez /admin puis actualisez la page d'accueil ⬅️ Actualiser la description de la page d'accueil.",
+	},
+	MessageDemoSendReferenceFirst: {
+		AR: "يرجى إرسال كود التحقق الخاص بالبطاقة أولًا إن كان متاحًا.\n\nنطلب كود التحقق لأنه يساعدنا على التأكد من أن البطاقة صالحة، وأن العملة مقبولة، وأن المبلغ مطابق للخطة قبل أن ترسل كود الهدية الحقيقي.\n\nكود التحقق اختياري، وبعض البائعين لا يرسلونه مع كود الهدية. إذا لم يكن متاحًا لديك، اضغط على زر الانتقال لإرسال كود الهدية.\n\nكود التحقق يتكوّن من 16 رقمًا.",
+		DE: "Sende zuerst den 16-stelligen Verifizierungscode, falls vorhanden. Er ist optional; ohne ihn kannst du unten zum Geschenkcode wechseln.",
+		EN: "Please send the card verification code first if it is available.\n\nWe ask for the verification code because it lets us confirm that the card is valid, the currency is accepted, and the amount matches your plan before you send the real gift code.\n\nThe verification code is optional. Some vendors do not provide it with the gift code. If you do not have it, press the button to move to sending the gift code.\n\nThe verification code is 16 digits.",
+		ES: "Envía primero el código de verificación de 16 dígitos si lo tienes. Es opcional; sin él puedes pasar al código regalo.",
+		FR: "Envoyez d'abord le code de vérification à 16 chiffres si vous l'avez. Il est facultatif ; sinon passez au code cadeau.",
 	},
 	MessagePaymentNotActivated: {
 		AR: "تم استلام دفعتك، لكن تعذر تفعيل اشتراكك حالياً. لا تدفع مرة أخرى. تم إبلاغ المشرف.",

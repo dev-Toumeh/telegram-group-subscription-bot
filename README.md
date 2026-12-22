@@ -57,8 +57,7 @@ The source worktrees and runtime files are kept separate:
    └── bots/  
         ├── group-subscription-bot/
         │   ├── sources/
-        │   │   ├── main/       # Production source on the main branch
-        │   │   └── demo/       # Demo source on the demo branch
+        │   │   └── main/       # Source of the real bot and the demo
         │   ├── demo/           # Compiled demo runtime
         │   ├── instances/      # Deployed development/customer instances
         │   └── releases/       # Immutable production release binaries
@@ -85,6 +84,29 @@ Create the development environment file:
 ```bash
 cp env.example .env
 ```
+
+### Demo bot
+
+The repository builds two programs from the same code:
+
+| Program | Start | Settings |
+|---|---|---|
+| Real bot | `./cmd/bot` | `.env` |
+| Demo bot | `./cmd/demo` | `.env.demo` |
+
+The demo gives every user a temporary session with simulated payments and admin
+access. Nothing in `.env` can turn the real bot into a demo.
+
+```bash
+cp env.demo.example .env.demo
+go run ./cmd/demo                      # or: air -c devtools/.air.demo.toml
+./scripts/build-releases.sh --app demo # build a demo release
+```
+
+Use a separate bot token and channel for the demo, because it removes its users
+from the channel when their session ends. The demo reads only `.env.demo` and
+the process environment, never `.env`. Its owner can edit the content of new
+sessions with `/superadmin`.
 
 ## Development
 Development uses the root `.env` and the Air configuration under `devtools`:
@@ -139,8 +161,8 @@ Run the script from `sources/main`:
 ./scripts/build-releases.sh
 ```
 
-The script detects the `main` branch, displays the default `releases/` path,
-and allows another path to be entered. The first build creates `v-1.0.0`.
+The script builds the real bot by default, displays the default `releases/`
+path, and allows another path to be entered. The first build creates `v-1.0.0`.
 For later builds, choose `update` to increment the patch version or `upgrade`
 to increment the minor version.
 

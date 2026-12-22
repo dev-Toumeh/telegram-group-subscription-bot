@@ -1,0 +1,24 @@
+root = "."
+tmp_dir = "devtools/tmp"
+
+[build]
+cmd = "go build -o ./devtools/tmp/demo ./cmd/demo"
+entrypoint = ["./devtools/tmp/demo"]
+include_ext = ["go"]
+exclude_dir = ["tmp", "devtools/tmp", "data", "binance-gift-test"]
+exclude_file = []
+exclude_regex = []
+exclude_unchanged = false
+follow_symlink = false
+log = "build-errors.log"
+delay = 500
+stop_on_root = false
+send_interrupt = true
+kill_delay = "1s"
+
+[log]
+time = true
+main_only = true
+
+[misc]
+clean_on_exit = true

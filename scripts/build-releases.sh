@@ -6,10 +6,11 @@ usage() {
     cat <<'EOF'
 Usage: scripts/build-releases.sh [options]
 
-Build a versioned release for the current Git branch.
+Build a versioned release of the real bot or the demo from the main branch.
 
 Options:
-  --release-dir PATH       Use PATH instead of the branch default.
+  --app bot|demo           Program to build (default: bot).
+  --release-dir PATH       Use PATH instead of the default for the program.
   --bump update|upgrade    update increments patch; upgrade increments minor.
   --yes                    Skip the final confirmation.
   --dry-run                Show the resolved release plan without building.
@@ -22,6 +23,7 @@ fail() {
     exit 1
 }
 
+app=bot
 release_root=
 bump=
 assume_yes=false
@@ -29,6 +31,11 @@ dry_run=false
 
 while (($# > 0)); do
     case "$1" in
+        --app)
+            (($# >= 2)) || fail "--app requires bot or demo"
+            app=$2
+            shift 2
+            ;;
         --release-dir)
             (($# >= 2)) || fail "--release-dir requires a path"
             release_root=$2
@@ -72,8 +79,11 @@ else
     workspace_root=$source_root/.runtime
 fi
 
-case "$branch" in
-    main)
+[[ "$branch" == main ]] ||
+    fail "unsupported branch '$branch'; both programs are built from main"
+
+case "$app" in
+    bot)
         app_name=main
         entrypoint=./cmd/bot
         binary_name=group-subscription-bot
@@ -86,7 +96,7 @@ case "$branch" in
         default_release_root=$workspace_root/demo
         ;;
     *)
-        fail "unsupported branch '$branch'; use the main or demo worktree"
+        fail "--app must be bot or demo"
         ;;
 esac
 

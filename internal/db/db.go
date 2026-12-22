@@ -149,6 +149,13 @@ func (db *DB) Close() error {
 	return db.sql.Close()
 }
 
+// Checkpoint writes all pending changes into the main database file, so that
+// the file can be copied.
+func (db *DB) Checkpoint(ctx context.Context) error {
+	_, err := db.sql.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`)
+	return err
+}
+
 func (db *DB) configure() error {
 	statements := []string{
 		`PRAGMA busy_timeout = 5000;`,
