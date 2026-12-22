@@ -22,18 +22,26 @@ The application requires:
 - The Telegram user ID of the bot owner
 - The private channel ID
 
-### Google Cloud Translation
+### Google Cloud Translation (optional)
 
-Google Cloud Translation is used to translate descriptions managed through the bot's administration interface.
-If it is not configured or a translation request fails, the bot still saves the
-description and uses the submitted text for every supported language.
+The bot works without Google Cloud Translation. Its built-in texts and buttons
+are already available in English, German, Arabic, Spanish, and French, and each
+user sees them in their Telegram language. Users can change it in the bot's
+settings; other languages fall back to English.
 
-The application requires:
+Add Google Cloud Translation to do the same for the descriptions you write
+yourself in the administration menu: the bot translates them into all five
+languages and shows each user the matching one. Without it, or if a translation
+request fails, every user sees the description as you wrote it.
 
-- A Google Cloud project
-- The Cloud Translation API enabled in that project
+To enable it, you need:
+
+- A Google Cloud project with the Cloud Translation API enabled
 - A service account with translation access
-- A downloaded service-account JSON credential file
+- Its downloaded JSON credential file
+
+Then set `GOOGLE_CLOUD_PROJECT` to the project ID and
+`GOOGLE_APPLICATION_CREDENTIALS` to the absolute path of the credential file.
 
 ### Managed payment credentials
 
