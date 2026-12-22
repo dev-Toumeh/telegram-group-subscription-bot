@@ -337,8 +337,6 @@ func (s *FlowService) HandleCode(ctx context.Context, userID int64, code string,
 		return outcome, ErrAmountTooLow
 	}
 
-	startsAt := time.Now().UTC()
-	expiresAt := startsAt.AddDate(0, plan.Months, 0)
 	paymentReference := result.ReferenceNo
 	if strings.TrimSpace(paymentReference) == "" {
 		paymentReference = attempt.ReferenceNo
@@ -354,7 +352,8 @@ func (s *FlowService) HandleCode(ctx context.Context, userID int64, code string,
 		return RedeemOutcome{}, err
 	}
 	_ = s.cacheRedeemResult(ctx, normalizedCode, "redeemed", result, "")
-	if err := s.db.UpsertSubscription(ctx, userID, attempt.PlanSlug, startsAt, expiresAt); err != nil {
+	expiresAt, err := s.db.ExtendSubscription(ctx, userID, attempt.PlanSlug, plan.Months, time.Now())
+	if err != nil {
 		applogging.Eventf("[PAYMENT] redeem save_subscription_error user=%d plan=%s code=%s error=%v", userID, attempt.PlanSlug, maskCode(normalizedCode), err)
 		return RedeemOutcome{}, err
 	}
@@ -380,13 +379,10 @@ func (s *FlowService) ConfirmExternalPayment(ctx context.Context, userID int64, 
 	if !ok {
 		return RedeemOutcome{}, fmt.Errorf("unknown plan")
 	}
-	startsAt := time.Now().UTC()
-	expiresAt := startsAt.AddDate(0, plan.Months, 0)
 	outcome := RedeemOutcome{
 		Token:          token,
 		Amount:         amount,
 		RequiredAmount: amount,
-		ExpiresAt:      expiresAt,
 	}
 	if err := s.db.CreatePayment(ctx, db.PaymentRecord{
 		UserID:      userID,
@@ -398,10 +394,12 @@ func (s *FlowService) ConfirmExternalPayment(ctx context.Context, userID int64, 
 		applogging.Eventf("[PAYMENT] external save_payment_error user=%d plan=%s token=%s amount=%s reference=%s error=%v", userID, planSlug, token, amount, reference, err)
 		return RedeemOutcome{}, err
 	}
-	if err := s.db.UpsertSubscription(ctx, userID, planSlug, startsAt, expiresAt); err != nil {
+	expiresAt, err := s.db.ExtendSubscription(ctx, userID, planSlug, plan.Months, time.Now())
+	if err != nil {
 		applogging.Eventf("[PAYMENT] external save_subscription_error user=%d plan=%s token=%s amount=%s reference=%s error=%v", userID, planSlug, token, amount, reference, err)
 		return RedeemOutcome{}, err
 	}
+	outcome.ExpiresAt = expiresAt
 	link, err := s.createSubscriberInvite(ctx, userID, planSlug, expiresAt, bot)
 	if err != nil {
 		applogging.Eventf("[PAYMENT] external invite_link_error user=%d plan=%s token=%s amount=%s reference=%s error=%v", userID, planSlug, token, amount, reference, err)

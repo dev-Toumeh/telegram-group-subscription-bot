@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -257,5 +258,103 @@ func TestSetLocalizedSettingDoesNotPartiallyWriteInvalidValues(t *testing.T) {
 	got, getErr := database.Setting(ctx, "description", "")
 	if getErr != nil || got != "original" {
 		t.Fatalf("source after failed transaction = %q, err=%v", got, getErr)
+	}
+}
+
+func TestNewCryptoOrderResetsCreationTime(t *testing.T) {
+	ctx := context.Background()
+	database := openDBForTest(t)
+	saveOrders := func(comment string) {
+		t.Helper()
+		if err := database.SaveUSDTOrder(ctx, USDTOrder{UserID: 1001, PlanSlug: "1m", AmountUSDT: "10", Comment: comment, Status: "pending"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := database.SaveTONOrder(ctx, TONOrder{UserID: 1001, PlanSlug: "1m", AmountTON: "10", Comment: comment, Status: "pending"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saveOrders("first")
+	lastMonth := time.Now().UTC().AddDate(0, -1, 0).Format(time.RFC3339)
+	for _, table := range []string{"usdt_orders", "ton_orders"} {
+		if _, err := database.sql.ExecContext(ctx, "UPDATE "+table+" SET created_at=?", lastMonth); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saveOrders("renewal")
+
+	usdt, err := database.USDTOrder(ctx, 1001)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ton, err := database.TONOrder(ctx, 1001)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for method, value := range map[string]string{"USDT": usdt.CreatedAt, "TON": ton.CreatedAt} {
+		createdAt, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if age := time.Since(createdAt); age > time.Hour {
+			t.Errorf("%s renewal order age = %s, want a new creation time", method, age)
+		}
+	}
+}
+
+func TestExtendSubscription(t *testing.T) {
+	ctx := context.Background()
+	database := openDBForTest(t)
+	now := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	extend := func(slug string, months int, at, want time.Time) {
+		t.Helper()
+		got, err := database.ExtendSubscription(ctx, 1001, slug, months, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.Equal(want) {
+			t.Fatalf("expiry = %s, want %s", got, want)
+		}
+		saved, ok, err := database.ActiveSubscription(ctx, 1001, at)
+		if err != nil || !ok || saved.ExpiresAt != want.Format(time.RFC3339) || saved.PlanSlug != slug {
+			t.Fatalf("saved subscription = %+v, ok=%v, err=%v", saved, ok, err)
+		}
+	}
+
+	extend("6m", 6, now, now.AddDate(0, 6, 0))
+	// An early renewal keeps the remaining time.
+	extend("1m", 1, now.AddDate(0, 1, 0), now.AddDate(0, 7, 0))
+	// A lapsed subscription restarts from the payment date.
+	later := now.AddDate(1, 0, 0)
+	extend("3m", 3, later, later.AddDate(0, 3, 0))
+}
+
+func TestOrderCanBeMarkedPaidOnlyOnce(t *testing.T) {
+	ctx := context.Background()
+	database := openDBForTest(t)
+	if err := database.SaveUSDTOrder(ctx, USDTOrder{UserID: 1001, PlanSlug: "1m", AmountUSDT: "10", Comment: "code", Status: "pending"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SaveTONOrder(ctx, TONOrder{UserID: 1001, PlanSlug: "1m", AmountTON: "10", Comment: "code", Status: "pending"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SaveStarsOrder(ctx, StarsOrder{UserID: 1001, PlanSlug: "1m", AmountStars: 10, Payload: "code", Status: "pending"}); err != nil {
+		t.Fatal(err)
+	}
+	for method, markPaid := range map[string]func() error{
+		"USDT":  func() error { return database.MarkUSDTOrderPaid(ctx, 1001, "code", "tx") },
+		"TON":   func() error { return database.MarkTONOrderPaid(ctx, 1001, "code", "tx") },
+		"Stars": func() error { return database.MarkStarsOrderPaid(ctx, "code", "charge") },
+	} {
+		results := make(chan error, 2)
+		for range 2 {
+			go func() { results <- markPaid() }()
+		}
+		first, second := <-results, <-results
+		if first != nil {
+			first, second = second, first
+		}
+		if first != nil || !errors.Is(second, ErrOrderNotPayable) {
+			t.Errorf("%s results = %v, %v; want one success and one ErrOrderNotPayable", method, first, second)
+		}
 	}
 }

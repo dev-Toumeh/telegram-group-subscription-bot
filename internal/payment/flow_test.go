@@ -94,6 +94,24 @@ func TestExternalPaymentRevokesOldInviteAndStoresUserBoundInvite(t *testing.T) {
 	}
 }
 
+func TestExternalPaymentKeepsRemainingSubscriptionTime(t *testing.T) {
+	ctx := context.Background()
+	database := openTestDB(t)
+	current := time.Now().UTC().Truncate(time.Second).AddDate(0, 0, 10)
+	if err := database.UpsertSubscription(ctx, 2001, "1m", time.Now().UTC(), current); err != nil {
+		t.Fatal(err)
+	}
+	plans := subscription.NewCatalogWithAllPayments("10", "20", "30", "", "", "", "", "", "", "", "", "")
+	flow := NewFlowService(database, mockBinance{}, &trackingLinkService{link: "https://t.me/+renewed"}, plans)
+	outcome, err := flow.ConfirmExternalPayment(ctx, 2001, "1m", "renewal", "USDT", "10", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := current.AddDate(0, 1, 0); !outcome.ExpiresAt.Equal(want) {
+		t.Fatalf("expiry = %s, want %s", outcome.ExpiresAt, want)
+	}
+}
+
 type trackingBinance struct {
 	verifyCalls  int
 	redeemCalls  int

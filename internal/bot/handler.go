@@ -475,9 +475,8 @@ func (a *App) handleManualInviteMembership(ctx context.Context, event *models.Ch
 		applogging.Eventf("[MANUAL_INVITE] unknown_plan user=%d invite=%q plan=%s", user.ID, inviteLink, invite.PlanSlug)
 		return
 	}
-	startsAt := time.Now().UTC()
-	expiresAt := startsAt.AddDate(0, plan.Months, 0)
-	if err := a.db.UpsertSubscription(ctx, user.ID, invite.PlanSlug, startsAt, expiresAt); err != nil {
+	expiresAt, err := a.db.ExtendSubscription(ctx, user.ID, invite.PlanSlug, plan.Months, time.Now())
+	if err != nil {
 		applogging.Eventf("[MANUAL_INVITE] subscription_error user=%d invite=%q plan=%s error=%v", user.ID, inviteLink, invite.PlanSlug, err)
 		return
 	}
@@ -1176,6 +1175,10 @@ func (a *App) handleStarsSuccessfulPayment(ctx context.Context, update *models.U
 		return
 	}
 	if err := a.db.MarkStarsOrderPaid(ctx, order.Payload, payment.TelegramPaymentChargeID); err != nil {
+		if errors.Is(err, db.ErrOrderNotPayable) {
+			applogging.Eventf("[PAYMENT] stars already_processed user=%d plan=%s payload=%s", order.UserID, order.PlanSlug, order.Payload)
+			return
+		}
 		applogging.Eventf("[PAYMENT] stars mark_paid_error user=%d plan=%s payload=%s error=%v", order.UserID, order.PlanSlug, order.Payload, err)
 		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
 		return
@@ -1269,7 +1272,11 @@ func (a *App) checkTONPayment(ctx context.Context, chatID int64, userID int64, l
 		a.sendText(ctx, chatID, text.Message(lang, text.MessageTONPaymentNotFound), tonPaymentKeyboard(lang, ""))
 		return
 	}
-	if err := a.db.MarkTONOrderPaid(ctx, userID, payment.TxHash); err != nil {
+	if err := a.db.MarkTONOrderPaid(ctx, userID, order.Comment, payment.TxHash); err != nil {
+		if errors.Is(err, db.ErrOrderNotPayable) {
+			applogging.Eventf("[PAYMENT] ton already_processed user=%d plan=%s tx=%s", userID, order.PlanSlug, payment.TxHash)
+			return
+		}
 		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
 		return
 	}
@@ -1346,7 +1353,11 @@ func (a *App) checkUSDTPayment(ctx context.Context, chatID int64, userID int64, 
 		a.sendText(ctx, chatID, text.Message(lang, text.MessageUSDTPaymentNotFound), usdtPaymentKeyboard(lang, ""))
 		return
 	}
-	if err := a.db.MarkUSDTOrderPaid(ctx, userID, payment.TxHash); err != nil {
+	if err := a.db.MarkUSDTOrderPaid(ctx, userID, order.Comment, payment.TxHash); err != nil {
+		if errors.Is(err, db.ErrOrderNotPayable) {
+			applogging.Eventf("[PAYMENT] usdt already_processed user=%d plan=%s tx=%s", userID, order.PlanSlug, payment.TxHash)
+			return
+		}
 		a.sendText(ctx, chatID, text.Message(lang, text.MessagePaymentTryLater), backToMainMenuKeyboard(lang))
 		return
 	}
