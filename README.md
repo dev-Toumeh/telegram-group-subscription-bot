@@ -4,16 +4,29 @@ Sell access to your private Telegram channel. Customers choose a plan and pay in
 the chat, and the bot lets them in. When their subscription ends, it removes
 them again.
 
-<p align="center">Click a picture to watch the video:</p>
+<table align="center">
+  <tr>
+    <th align="center" width="270">How it works</th>
+    <th align="center" width="270">Admin menu</th>
+    <th align="center" width="270">Pay with Stars</th>
+  </tr>
+  <tr>
+    <td align="center" width="270"><video src="https://github.com/user-attachments/assets/43d34879-59eb-4281-8c26-ad9cd0b9a657" controls></video></td>
+    <td align="center" width="270"><video src="https://github.com/user-attachments/assets/31774fd2-60fe-4117-ae46-3fdfa6466f16" controls></video></td>
+    <td align="center" width="270"><video src="https://github.com/user-attachments/assets/c2445a79-ee81-4e08-ab6e-235a0f8c0363" controls></video></td>
+  </tr>
+</table>
 
-<p align="center">
-  <a href="docs/videos/how-it-works.mp4"><img src="docs/videos/how-it-works.jpg" width="32%" alt="Watch: How it works (3:05)"></a>
-  <a href="docs/videos/admin-menu.mp4"><img src="docs/videos/admin-menu.jpg" width="32%" alt="Watch: Admin menu (3:38)"></a>
-  <a href="docs/videos/pay-with-stars.mp4"><img src="docs/videos/pay-with-stars.jpg" width="32%" alt="Watch: Pay with Stars (1:00)"></a>
-  <br>
-  <a href="docs/videos/pay-with-gift-cards.mp4"><img src="docs/videos/pay-with-gift-cards.jpg" width="32%" alt="Watch: Pay with gift cards (1:36)"></a>
-  <a href="docs/videos/pay-with-usdt.mp4"><img src="docs/videos/pay-with-usdt.jpg" width="32%" alt="Watch: Pay with USDT (6:03)"></a>
-</p>
+<table align="center">
+  <tr>
+    <th align="center" width="270">Pay with gift cards</th>
+    <th align="center" width="270">Pay with USDT</th>
+  </tr>
+  <tr>
+    <td align="center" width="270"><video src="https://github.com/user-attachments/assets/826847c4-8b46-4d58-bb9a-f5a6a8a3e201" controls></video></td>
+    <td align="center" width="270"><video src="https://github.com/user-attachments/assets/a08dd9da-69c4-4888-bb5c-8a910576551f" controls></video></td>
+  </tr>
+</table>
 
 ## What it does
 
