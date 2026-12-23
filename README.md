@@ -1,28 +1,97 @@
 # Group Subscription Telegram Bot
 
-Telegram bot for managing paid group subscriptions, payment verification, invite links, translations, and administrative settings.
+Sell access to your private Telegram channel. Customers choose a plan and pay in
+the chat, and the bot lets them in. When their subscription ends, it removes
+them again.
 
-## Requirements
+<p align="center">Click a picture to watch the video:</p>
 
-### Software
+<p align="center">
+  <a href="docs/videos/how-it-works.mp4"><img src="docs/videos/how-it-works.jpg" width="32%" alt="Watch: How it works (3:05)"></a>
+  <a href="docs/videos/admin-menu.mp4"><img src="docs/videos/admin-menu.jpg" width="32%" alt="Watch: Admin menu (3:38)"></a>
+  <a href="docs/videos/pay-with-stars.mp4"><img src="docs/videos/pay-with-stars.jpg" width="32%" alt="Watch: Pay with Stars (1:00)"></a>
+  <br>
+  <a href="docs/videos/pay-with-gift-cards.mp4"><img src="docs/videos/pay-with-gift-cards.jpg" width="32%" alt="Watch: Pay with gift cards (1:36)"></a>
+  <a href="docs/videos/pay-with-usdt.mp4"><img src="docs/videos/pay-with-usdt.jpg" width="32%" alt="Watch: Pay with USDT (6:03)"></a>
+</p>
 
-- Go 1.27.5 or newer (Go 1.21+ downloads it automatically)
+## What it does
+
+- Offers subscriptions for 1, 3, or 6 months at prices you set
+- Accepts Telegram Stars, USDT on the TON network, and Binance gift cards
+- Gives each customer a personal invite link that nobody else can use
+- Adds early renewals to the remaining time
+- Shows your customers, revenue, and purchases in an admin menu inside Telegram
+- Speaks English, German, Arabic, Spanish, and French
+
+## Get started
+
+### 1. Prepare Telegram
+
+1. Create a bot with [@BotFather](https://t.me/BotFather) and copy its token.
+2. Create a private channel, or use the one you have.
+3. Add the bot to the channel as an administrator, and allow it to invite users
+   and to ban users.
+4. Find your own Telegram user ID and the ID of the channel. The channel ID
+   starts with `-100`.
+
+### 2. Download the bot
+
+You need [Git](https://git-scm.com) and [Go](https://go.dev/dl/) 1.21 or newer.
+Go downloads the exact version it needs by itself.
+
 ```bash
-go version
+git clone https://github.com/dev-Toumeh/telegram-group-subscription-bot.git
+cd telegram-group-subscription-bot
+cp env.example .env
 ```
-- Git
-- Air for development
+
+### 3. Fill in the settings
+
+Open `.env` and set these three values:
+
+| Setting | What to enter |
+|---|---|
+| `BOT_TOKEN` | The token from BotFather |
+| `PRIVATE_CHANNEL_ID` | The ID of your private channel |
+| `OWNER_ID` | Your own Telegram user ID, which makes you the admin |
+
+Keep `.env` private, because anyone who has the token controls your bot.
+
+### 4. Start it
+
 ```bash
-go install github.com/air-verse/air@latest
+go run ./cmd/bot
 ```
-### Telegram Bot
 
-The application requires:
-- A Telegram bot token from BotFather
-- The Telegram user ID of the bot owner
-- The private channel ID
+The bot works as long as this program is running. To keep it running all the
+time, see [Running the bot on a server](docs/deployment.md).
 
-### Google Cloud Translation (optional)
+### 5. Set your prices and texts
+
+Send `/admin` to your bot in Telegram:
+
+- **Update Subscription Options:** set the price of each plan.
+- **Update Landing Page:** add your own description and promotional video.
+- **Manual Sale Links:** create an invite link for someone who paid you directly.
+
+Send `/user` to see the bot as your customers do.
+
+## Payment methods
+
+Telegram Stars work without any extra accounts. For the other methods, add their
+credentials to `.env` and restart the bot:
+
+| Method | Settings |
+|---|---|
+| Telegram Stars | None |
+| USDT on TON | `TON_RECEIVE_ADDRESS` (your wallet address) and `TON_API_KEY` (from [toncenter.com](https://toncenter.com)) |
+| Binance gift cards | `BINANCE_API_KEY` and `BINANCE_API_SECRET` |
+
+Customers always see Telegram Stars, so set a Stars price for every plan. USDT and
+gift cards appear once their credentials are set. Give those a price too.
+
+## Google Cloud Translation (optional)
 
 The bot works without Google Cloud Translation. Its built-in texts and buttons
 are already available in English, German, Arabic, Spanish, and French, and each
@@ -43,257 +112,26 @@ To enable it, you need:
 Then set `GOOGLE_CLOUD_PROJECT` to the project ID and
 `GOOGLE_APPLICATION_CREDENTIALS` to the absolute path of the credential file.
 
-### Managed payment credentials
+## Try the demo
 
-Managed instances fetch assigned Gift Card and Telegram Wallet credentials from
-the platform's localhost configuration API using `BOT_CONFIG_API_URL` and
-`BOT_CONFIG_API_TOKEN`. Complete local payment credentials remain supported as
-a manual fallback when the API or an assignment is unavailable. A successful
-API credential takes precedence over its local equivalent.
-
-The API also supplies the public credential-management links. Set
-`BOT_PLATFORM_BASE_URL` as a fallback for those links when the API cannot be
-reached.
-
-
-## Workspace layout
-The source worktrees and runtime files are kept separate:
-
-```text
- telegram-bot-suite/   
-   ├── bot-management-platform
-   └── bots/  
-        ├── group-subscription-bot/
-        │   ├── sources/
-        │   │   └── main/       # Source of the real bot and the demo
-        │   ├── demo/           # Compiled demo runtime
-        │   ├── instances/      # Deployed development/customer instances
-        │   └── releases/       # Immutable production release binaries
-        │       ├── v-1.0.0/
-        │       ├── v-1.0.1/
-        │       └── latest -> v-1.0.1
-        ├── bot-2/
-        ├── bot-3/
-        ├── ....
-```
-
-### Build a release
-
-Run the release script from the source worktree:
-
-```bash
-./scripts/build-releases.sh
-```
-
-### Environment configuration
-Use [`env.example`](env.example) as the template and place it in the root directory.
-Create the development environment file:
-
-```bash
-cp env.example .env
-```
-
-### Demo bot
-
-The repository builds two programs from the same code:
-
-| Program | Start | Settings |
-|---|---|---|
-| Real bot | `./cmd/bot` | `.env` |
-| Demo bot | `./cmd/demo` | `.env.demo` |
-
-The demo gives every user a temporary session with simulated payments and admin
-access. Nothing in `.env` can turn the real bot into a demo.
+The demo lets people test the whole process without paying. Everyone gets a
+temporary session with simulated payments and access to the admin menu.
 
 ```bash
 cp env.demo.example .env.demo
-go run ./cmd/demo                      # or: air -c devtools/.air.demo.toml
-./scripts/build-releases.sh --app demo # build a demo release
+go run ./cmd/demo
 ```
 
-Use a separate bot token and channel for the demo, because it removes its users
-from the channel when their session ends. The demo reads only `.env.demo` and
-the process environment, never `.env`. Its owner can edit the content of new
-sessions with `/superadmin`.
+Give it its own bot and its own channel in `.env.demo`, because it removes its
+users from the channel when their session ends.
 
-## Development
-Development uses the settings files in the repository root and the Air
-configurations under `devtools`:
+## More information
 
-```text
-sources/main/
-├── .env                  # Real bot settings
-├── .env.demo             # Demo bot settings
-├── env.example
-├── env.demo.example
-└── devtools/
-    ├── .air.toml         # Real bot
-    ├── .air.demo.toml    # Demo bot
-    └── tmp/
-```
+- [Running the bot on a server](docs/deployment.md)
+- [Payment tutorial videos](docs/payment-videos.md)
+- [Logging](docs/logging.md)
+- [Development](docs/development.md)
 
-Add the development configuration to the root `.env`, then start Air from
-the repository root:
+## License
 
-```bash
-air -c ./devtools/.air.toml
-```
-
-Air reads `devtools/.air.toml`, watches the Go source files, recompiles the
-application, and restarts it after source changes. The application loads the
-root `.env` using `godotenv`. The temporary development executable is stored
-under `devtools/tmp`.
-
-### Development without Air
-
-The application can also be run directly from `sources/main`:
-
-```bash
-go run ./cmd/bot
-```
-
-Run the tests from the repository root:
-
-```bash
-go test ./...
-```
-
-### Logging
-
-The bot uses structured logging for startup, shutdown, Telegram operations,
-payments, subscriptions, and recovered process failures. See
-[`docs/logging.md`](docs/logging.md).
-
-## Production
-
-### Compile the application using the build-releases.sh:
-
-Run the script from `sources/main`:
-
-```bash
-./scripts/build-releases.sh
-```
-
-The script builds the real bot by default, displays the default `releases/`
-path, and allows another path to be entered. The first build creates `v-1.0.0`.
-For later builds, choose `update` to increment the patch version or `upgrade`
-to increment the minor version.
-
-Before creating a release, the script runs the complete test suite. A
-successful build produces:
-
-```text
-releases/
-├── v-1.0.0/
-│   ├── group-subscription-bot
-│   └── RELEASE
-└── latest -> v-1.0.0
-```
-
-The `latest` symbolic link is changed only after a successful build. Runtime
-files such as `.env`, databases, and logs are not copied into a release.
-
-### Compile the application manually
-
-Run the tests from the repository root:
-
-```bash
-go test ./...
-```
-
-Compile the production executable:
-
-```bash
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o group-subscription-bot ./cmd/bot
-```
-
-This creates the executable:
-
-```text
-group-subscription-bot
-```
-
-### Production directory
-try to follow the directory structure in the Workspace layout
-the directory /data and the database.db will be created if they don't exist
-
-```text
-group-subscription-bot/
-├── group-subscription-bot
-├── .env
-├── data/
-│   └── database.db
-└── logs/
-	└── application.log
-```
-
-### Run with systemd
-
-Create `/etc/systemd/system/group-subscription-bot.service` and replace `<USER>`, `<GROUP>`, and `<APP_DIR>` with the production values:
-
-```ini
-[Unit]
-Description=Group Subscription Telegram Bot
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-User=<USER>
-Group=<GROUP>
-WorkingDirectory=<APP_DIR>
-EnvironmentFile=<APP_DIR>/.env
-ExecStart=<APP_DIR>/group-subscription-bot
-Restart=always
-RestartSec=5
-KillSignal=SIGINT
-TimeoutStopSec=20
-StandardOutput=append:<APP_DIR>/logs/application.log
-StandardError=append:<APP_DIR>/logs/application.log
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Load systemd and start the application:
-
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now group-subscription-bot.service
-```
-
-Check the service status:
-
-```bash
-systemctl status group-subscription-bot.service
-```
-
-Follow the application logs:
-
-```bash
-tail -f <APP_DIR>/logs/application.log
-```
-
-Restart the service after installing a newly compiled executable:
-
-```bash
-sudo systemctl restart group-subscription-bot.service
-```
-
-### Run the demo with systemd
-
-Install the demo in its own directory, with its own bot token and channel. Use
-the same service file under the name `group-subscription-bot-demo.service`, with
-these lines changed:
-
-```ini
-Description=Group Subscription Telegram Bot Demo
-EnvironmentFile=<APP_DIR>/.env.demo
-ExecStart=<APP_DIR>/group-subscription-bot-demo
-```
-
-To compile the demo manually:
-
-```bash
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o group-subscription-bot-demo ./cmd/demo
-```
+[MIT](LICENSE)
