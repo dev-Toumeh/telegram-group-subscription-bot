@@ -7,11 +7,10 @@ them again.
 <p align="center">Click a picture to watch the video:</p>
 
 <p align="center">
-  <a href="docs/videos/create-your-bot.mp4"><img src="docs/videos/create-your-bot.jpg" width="32%" alt="Watch: Create your bot (4:47)"></a>
   <a href="docs/videos/how-it-works.mp4"><img src="docs/videos/how-it-works.jpg" width="32%" alt="Watch: How it works (3:05)"></a>
   <a href="docs/videos/admin-menu.mp4"><img src="docs/videos/admin-menu.jpg" width="32%" alt="Watch: Admin menu (3:38)"></a>
-  <br>
   <a href="docs/videos/pay-with-stars.mp4"><img src="docs/videos/pay-with-stars.jpg" width="32%" alt="Watch: Pay with Stars (1:00)"></a>
+  <br>
   <a href="docs/videos/pay-with-gift-cards.mp4"><img src="docs/videos/pay-with-gift-cards.jpg" width="32%" alt="Watch: Pay with gift cards (1:36)"></a>
   <a href="docs/videos/pay-with-usdt.mp4"><img src="docs/videos/pay-with-usdt.jpg" width="32%" alt="Watch: Pay with USDT (6:03)"></a>
 </p>
